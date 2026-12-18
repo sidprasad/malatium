@@ -28,10 +28,47 @@ jobs:
           persist-credentials: false
       - run: yarn --cwd "$CND_REPO" install --frozen-lockfile --non-interactive
       - run: ./build.sh --ui
-      - run: ./test.sh --http
-      - run: ./package.sh
+      - run: ./test.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Malatium
-          path: dist/Malatium.zip
+          path: |
+            VERSION
+            dist/Malatium.jar
+            dist/storage-demo.html
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: malatium-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Malatium
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION must contain a version such as 0.1.0"
+            exit 1
+          fi
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "$tag already exists. Skipping release."
+            exit 0
+          fi
+          gh release create "$tag" dist/Malatium.jar dist/storage-demo.html --target "$GITHUB_SHA" \
+            --title "Malatium $tag" --generate-notes --notes-file - <<'EOF'
+          Download **Malatium.jar** and open it. It needs Java 17 or later.
+          Choose **File → Open Sample Models → malatium → placement.als**, run
+          **placement**, then click **Explore counterfactuals**.
+
+          To try it without Java, download **storage-demo.html** and open it in a browser.
+          EOF

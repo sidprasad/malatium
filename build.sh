@@ -32,6 +32,16 @@ cp build/alloy.jar build/Malatium.jar
 # Remove obsolete anonymous inner classes from the old viewer callbacks.
 zip -qd build/Malatium.jar 'edu/mit/csail/sdg/alloy4whole/SimpleGUI$*.class' \
   'org/alloytools/alloy/lsp/provider/AlloyTextDocumentService$*.class'
-jar --update --file build/Malatium.jar -C build/classes . -C build web
+# Ship the examples as sample models (File > Open Sample Models > malatium).
+rm -rf build/resources
+mkdir -p build/resources/models/malatium
+for file in examples/*.als; do
+  grep -q "models/malatium/$(basename "$file")" patches/alloy.patch ||
+    { echo "Add $file to the Malatium sample models in patches/alloy.patch" >&2; exit 1; }
+  cp "$file" build/resources/models/malatium/
+done
+jar --update --file build/Malatium.jar -C build/classes . -C build web -C build/resources models
 mv build/Malatium.jar dist/
+# Make the offline demo page from real replies.
+python3 ui/demo.py
 
