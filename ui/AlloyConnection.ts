@@ -23,15 +23,11 @@ export class AlloyConnection {
       if (this.readyState !== 1) return;
       let reply: string;
       try {
-        const offline = (window as any).alloyDemo;
-        if (offline) reply = JSON.stringify(offline(JSON.parse(data)));
-        else {
-          const response = await fetch('./message', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data
-          });
-          if (!response.ok) throw new Error(await response.text());
-          reply = await response.text();
-        }
+        const response = await fetch('./message', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data
+        });
+        if (!response.ok) throw new Error(await response.text());
+        reply = await response.text();
       } catch (error) {
         const id = JSON.parse(data).payload?.id;
         const message = 'Could not complete the request. Check that Alloy is still open. ' + String(error);
