@@ -72,7 +72,7 @@ with ZipFile(jar) as z:
     notices = "\n".join(z.read(f).decode() for f in z.namelist() if f.startswith("web/") and f.endswith(("LICENSE.txt", "NOTICE.txt")))
 html = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Malatium · Cope and Drag</title>
+<title>Malatium</title>
 <style>""" + styles + """</style></head><body><div id="root"></div>"""
 html += "\n".join("<script>"+s+"\n</script>" for s in scripts)
 html += "\n<!--\n" + notices.replace("-->", "-- >") + "\n--></body></html>"

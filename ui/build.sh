@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=${CND_REPO:-../copeanddrag}
 core=${CORE_REPO:-../spytial-core}
-rev=6bd2786265c7f20fc2a97fa0e57df1bb13ff4aae
+rev=7f51f06190db7ed24c651716f1308f72402f6903
 mkdir -p build
 stage=$(mktemp -d "$PWD/build/cnd.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT

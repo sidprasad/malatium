@@ -81,7 +81,8 @@ final class Provider {
         if (!temporal) return List.of(Map.of("text", "Next instance", "onClick", "next"));
         return List.of(Map.of("text", "Next trace", "onClick", "next"),
                        Map.of("text", "New configuration", "onClick", "configuration"),
-                       Map.of("text", "New initial state", "onClick", "initial-state"));
+                       Map.of("text", "New initial state", "onClick", "initial-state"),
+                       Map.of("text", "Fork here", "onClick", "fork"));
     }
 
     private String enumerate(JsonObject click) {
@@ -90,6 +91,15 @@ final class Provider {
             case "next" -> temporal ? -2 : -3;
             case "configuration" -> -1;
             case "initial-state" -> 0;
+            case "fork" -> {
+                if (!temporal || !click.has("context") || !click.getAsJsonObject("context").has("state"))
+                    throw new IllegalArgumentException("Select a trace state to fork.");
+                int state = click.getAsJsonObject("context").get("state").getAsBigDecimal().intValueExact();
+                if (state < 0 || state == Integer.MAX_VALUE)
+                    throw new IllegalArgumentException("Invalid trace state.");
+                // Alloy's fork argument is the length of the prefix to keep.
+                yield state + 1;
+            }
             default -> throw new IllegalArgumentException("Unknown enumeration operation.");
         };
         if (enumeration == null || latest == null || (!temporal && mode != -3))
@@ -178,6 +188,7 @@ final class Provider {
             case "meta" -> {
                 Map<String,Object> meta = new LinkedHashMap<>();
                 meta.put("name", "Malatium");
+                meta.put("features", List.of("embedded", "stateful-evaluation"));
                 if (world != null) meta.put("evaluator", "alloy");
                 meta.put("views", List.of("graph", "table"));
                 meta.put("generators", List.of(original.command()));

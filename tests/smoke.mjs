@@ -68,6 +68,10 @@ win.fetch=async (url, opts) => {
   if (live) return fetch(new URL(url, base), {
     ...opts, headers: {...opts.headers, Origin: new URL(base).origin}
   });
+  const sent = JSON.parse(opts.body);
+  if (sent.type==='eval' || sent.payload?.onClick==='fork') {
+    assert.equal(sent.type==='eval' ? sent.payload.state : sent.payload.context.state,1);
+  }
   proc.stdin.write(opts.body+'\n');
   const reply = (await lines.next()).value;
   if (!reply) throw Error("Alloy stopped");
@@ -124,7 +128,15 @@ async function checkVisualization() {
     assert.equal(root().querySelectorAll('path[data-link-id]').length, 0);
     doc.querySelector('[aria-label="Next State"]').click();
     await until(() => root()?.querySelectorAll('path[data-link-id]').length === 1);
-    click('Next trace');
+    click('Evaluator');
+    await until(()=>doc.querySelector('input[aria-label="Expression"]'));
+    const input=doc.querySelector('input[aria-label="Expression"]');
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set.call(input,'some link');
+    input.dispatchEvent(new win.Event('input',{bubbles:true}));
+    await wait(50);
+    input.form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>text().includes('true') && text().includes('State 1'));
+    click('Fork here');
     await until(() => text().includes('ID: 2') || text().includes('No more results'));
   } else {
     assert.doesNotMatch(text(), /Next instance|Next trace/);
@@ -134,15 +146,15 @@ async function checkVisualization() {
 }
 
 async function checkCounterfactuals() {
-  await until(()=>doc.querySelector('.cf-unsat'));
-  assert.match(doc.getElementById('root').textContent,/placement/);
-  click('Find a counterfactual');
   await until(()=>doc.querySelector('.cf-rule'));
+  assert.match(doc.getElementById('root').textContent,/placement/);
+  assert.match(doc.title,/Malatium/);
   const rule = doc.querySelector('.cf-rule').textContent;
   if (modular) {
     assert.match(rule,/sig disks\/Disk/);
     assert.match(rule,/disks.als:9/);
     assert.match(rule,/lone copies/);
+    assert.match(rule,/At most 1 · 2 found/);
     assert.doesNotMatch(rule,/some copies/);
     assert.match(rule,/this = disks\/Disk/);
   } else assert.match(rule,/separated/);
@@ -154,18 +166,31 @@ async function checkCounterfactuals() {
   assert.equal(root.querySelectorAll('g.node.highlighted').length, 3);
   assert.equal(root.querySelectorAll('path.highlight-underlay').length, 2);
   assert.equal(root.querySelectorAll('path[data-link-id]').length, 3);
-  click('Find another counterfactual');
-  await until(()=>doc.getElementById('root').textContent.includes('No other rule sets'));
+  click('Next');
+  await until(()=>doc.getElementById('root').textContent.includes('No more rule sets'));
   assert.match(doc.getElementById('root').textContent,/allStored/);
-  await until(()=>root.querySelectorAll('g.node.highlighted').length===1);
-  assert.match(root.querySelector('g.node.highlighted').textContent,/Replica/);
-  click('Back to rule selection');
-  await until(()=>doc.querySelector('.cf-unsat'));
+  const bindings = [...doc.querySelectorAll('button[aria-label^="Highlight binding"]')];
+  const highlighted = () => root.querySelectorAll('g.node.highlighted');
+  await until(() => highlighted().length === Math.max(1, bindings.length));
+  assert.match(highlighted()[0].textContent,/Replica/);
+  if (bindings.length > 1) {
+    bindings[1].click();
+    await until(() => highlighted().length === 1);
+    assert.ok(highlighted()[0].textContent.includes(bindings[1].textContent.split(' = ').pop()));
+    click('Show all evidence');
+    await until(() => highlighted().length === bindings.length);
+  }
+  click('Previous');
+  await until(()=>doc.querySelector('.cf-rule')?.textContent===rule);
+  click('Next');
+  await until(()=>doc.querySelector('.cf-rule')?.textContent.includes('allStored'));
+  click('Rules');
+  await until(()=>doc.querySelector('.cf-selection'));
   const boxes = doc.querySelectorAll('.cf-keep-rule input');
   assert.equal(boxes.length, filtered ? 6 : modular ? 3 : 2);
   if (filtered) {
-    const input = doc.querySelector('.cf-rule-filter');
-    doc.querySelector('.cf-rule-selection summary').click();
+    const input = doc.querySelector('input[type=search]');
+
     const search = async (text, count) => {
       const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
       setter.call(input, text);
@@ -179,11 +204,22 @@ async function checkCounterfactuals() {
     assert.ok(doc.querySelectorAll('.cf-keep-rule input')[5].checked);
     await search('allStored', 1);
     doc.querySelector('.cf-keep-rule input').click();
-    assert.match(doc.querySelector('.cf-rule-selection summary').textContent, /2 kept/);
+    assert.match(doc.querySelector('.cf-controls').textContent, /2 of 6 kept/);
   } else {
     boxes[0].click(); boxes[boxes.length-1].click();
   }
-  click('Find a counterfactual');
-  await until(()=>doc.getElementById('root').textContent.includes('No counterfactual with these rules kept'));
+  click('Find counterfactual');
+  await until(()=>doc.getElementById('root').textContent.includes('No instance satisfies the selected rules'));
+  assert.equal(doc.querySelectorAll('.cf-keep-rule input:checked').length,2);
+  assert.equal(doc.querySelector('.cf-primary').disabled, true);
+  doc.querySelector('.cf-keep-rule input:checked').click();
+  await until(()=>!doc.querySelector('.cf-primary')?.disabled);
+  click('Find counterfactual');
+  await until(()=>doc.querySelector('.cf-rule'));
+  assert.match(doc.querySelector('.cf-bar').textContent,/1 kept/);
+  click('Control Panel');
+  click('Explorer');
+  await until(()=>doc.querySelector('[aria-current]'));
+  assert.doesNotMatch(doc.getElementById('root').textContent,/Select an Available Command/);
   console.log('PASS  Cope and Drag, both witnesses, graph highlights, back and pins', model, offline ? '(offline)' : live ? '(HTTP)' : '(Java provider)');
 }

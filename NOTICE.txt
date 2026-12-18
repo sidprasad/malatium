@@ -5,7 +5,7 @@ https://github.com/AlloyTools/org.alloytools.alloy at 794226dd07b536fe35c5ca44b5
 The upstream distribution retains its notices, licenses and solver credits.
 The modified source files retain their upstream headers.
 
-Cope and Drag, https://github.com/sidprasad/copeanddrag, revision 6bd2786
+Cope and Drag, https://github.com/sidprasad/copeanddrag, revision 7f51f06
 Spytial Core 6.6.0, https://github.com/sidprasad/spytial-core
 The browser build adapts the Sterling transport and counterfactual panel.
 Bundled dependency notices are in web/ inside the JAR.

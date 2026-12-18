@@ -85,6 +85,15 @@ public class ViewerTest {
             """);
         assert state1.contains("\"true\"") : state1;
 
+        // Alloy takes the number of states to keep, including the selected one.
+        int[] prefix = {-1};
+        var forking = new Provider(live, mode -> { prefix[0] = mode; return null; }, true);
+        assert forking.initial().get("buttons").toString().contains("Fork here");
+        forking.respond("""
+            {"type":"click","payload":{"id":"1","onClick":"fork","context":{"state":1}}}
+            """);
+        assert prefix[0] == 2 : prefix[0];
+
         var saved = Files.writeString(DIR.resolve("saved.xml"), live.xml().replace("</alloy>",
             "<source filename=\"private.als\" content=\"unrelated\"/><visualizer script=\"untrusted\"/></alloy>"));
         var imported = Result.fromXml(saved.toFile());

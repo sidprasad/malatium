@@ -55,7 +55,7 @@ final class BridgeTest extends HttpExchange {
         String path = "/" + Bridge.attach(link) + "/";
         assert new BridgeTest(path,null).get(200).contains("main.bundle.js");
         var js = new BridgeTest(path+"main.bundle.js",null);
-        assert js.get(200).contains("Find a counterfactual");
+        assert js.get(200).contains("Next counterfactual");
         assert js.response.getFirst("Content-Type").contains("javascript");
         assert new BridgeTest(path+"message","{\"type\":\"data\"}").get(200).contains("nearMissOptions");
         String click = """
