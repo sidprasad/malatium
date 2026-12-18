@@ -1,0 +1,110 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+const require = createRequire(resolve(process.env.CND_REPO || '../copeanddrag', 'package.json'));
+const { JSDOM, VirtualConsole } = require('jsdom');
+const wait = ms => new Promise(r=>setTimeout(r, ms));
+const offline = process.argv.includes('--offline');
+const live = process.argv.includes('--http');
+const modular = process.argv.includes('--modular') || offline || live;
+const model = modular ? 'examples/placement.als' : 'examples/storage.als';
+const proc = offline ? null : spawn('java', ['-Dorg.slf4j.simpleLogger.defaultLogLevel=warn','-cp',process.env.ALLOY_CP || 'dist/Malatium.jar','org.alloytools.counterfactual.Explore',model,'0',...live ? [] : ['--stdio']],{stdio:['pipe','pipe','inherit']});
+const lines = offline ? null : createInterface({input:proc.stdout})[Symbol.asyncIterator]();
+const vc = new VirtualConsole();
+const errors = [];
+vc.on('jsdomError', e => { if (!e.message.includes('Could not parse CSS stylesheet')) errors.push(e.message.slice(0,280)); });
+vc.on('error', (...a) => errors.push(a.map(e=>e?.stack||e).join(' ').slice(0,550)));
+const base = live ? (await lines.next()).value : 'http://127.0.0.1:9900/test/';
+if (live) assert.match(base ?? '', /^http:\/\/127\.0\.0\.1:\d+\/[a-f0-9-]+\/$/);
+const resource = async path => {
+  if (!live) return readFileSync('build/web/' + path, 'utf8');
+  const response = await fetch(new URL(path, base));
+  assert.ok(response.ok);
+  return response.text();
+};
+const dom = new JSDOM(offline ? readFileSync('dist/storage-demo.html', 'utf8') : await resource('index.html'), {
+  url:base,runScripts:'outside-only',pretendToBeVisual:true,virtualConsole:vc
+});
+const {window:win} = dom;
+// jsdom has no layout engine. Supply only browser measurement and observer APIs.
+const doc=win.document;
+doc.queryCommandSupported=()=>false;
+win.matchMedia = () => ({matches:false, addListener(){}, removeListener(){},addEventListener(){},removeEventListener(){}});
+win.ResizeObserver = class {observe(){} unobserve(){} disconnect(){}};
+win.IntersectionObserver = win.ResizeObserver;
+win.TextEncoder=TextEncoder; win.TextDecoder=TextDecoder; win.structuredClone=structuredClone;
+win.HTMLCanvasElement.prototype.getContext=()=>({measureText:t=>({width:t.length*7})});
+win.SVGElement.prototype.getBBox=()=>({x:0,y:0,width:100,height:36});
+win.SVGElement.prototype.getComputedTextLength=()=>60;
+win.SVGElement.prototype.getTotalLength=()=>90;
+win.SVGElement.prototype.getPointAtLength=n=>({x:n,y:n});
+win.SVGElement.prototype.getScreenCTM=()=>({inverse(){return this}});
+for (const dim of ['width','height']) Object.defineProperty(win.SVGSVGElement.prototype,dim,{get:()=>({baseVal:{value:720}})});
+Object.defineProperty(win.SVGSVGElement.prototype,'viewBox',{get:()=>({baseVal:{x:0,y:0,width:960,height:640}})});
+Object.defineProperty(win.SVGElement.prototype,'transform',{get:()=>({baseVal:{consolidate:()=>null}})});
+win.URL.createObjectURL=()=> 'blob:local';
+win.fetch=async (url, opts) => {
+  assert.equal(url,'./message');
+  if (live) return fetch(new URL(url, base), {
+    ...opts, headers: {...opts.headers, Origin: new URL(base).origin}
+  });
+  proc.stdin.write(opts.body+'\n');
+  const reply = (await lines.next()).value;
+  if (!reply) throw Error("Alloy stopped");
+  return {ok:true,text:async()=>reply};
+};
+const click = label => {
+  const b = [...doc.querySelectorAll('button')].find(el=>el.textContent.trim()===label);
+  assert.ok(b && !b.disabled, label);
+  b.click();
+};
+const until = async pred=>{for(let i=0;i<160;i++){if(pred())return;await wait(50);} throw Error('Timed out');};
+try {
+  for (const s of doc.querySelectorAll('script')) {
+    const f = s.getAttribute('src');
+    win.eval((f?await resource(f):s.textContent)+'\n//# sourceURL='+f);
+  }
+  await until(()=>doc.querySelector('.cf-unsat'));
+  assert.match(doc.getElementById('root').textContent,/placement/);
+  click('Find a counterfactual');
+  await until(()=>doc.querySelector('.cf-rule'));
+  const rule = doc.querySelector('.cf-rule').textContent;
+  if (modular) {
+    assert.match(rule,/sig disks\/Disk/);
+    assert.match(rule,/disks.als:9/);
+    assert.match(rule,/lone copies/);
+    assert.doesNotMatch(rule,/some copies/);
+    assert.match(rule,/this = disks\/Disk/);
+  } else assert.match(rule,/separated/);
+  assert.match(doc.getElementById('root').textContent,/Disk\$[01]/);
+  await wait(500);
+  const root = doc.querySelector('webcola-cnd-graph')?.shadowRoot;
+  assert.ok(root, 'Cope and Drag mounted the graph');
+  assert.equal(root.querySelectorAll('g.node').length, 5);
+  assert.equal(root.querySelectorAll('g.node.highlighted').length, 3);
+  assert.equal(root.querySelectorAll('path.highlight-underlay').length, 2);
+  assert.equal(root.querySelectorAll('path[data-link-id]').length, 3);
+  click('Find another counterfactual');
+  await until(()=>doc.getElementById('root').textContent.includes('No other rule sets'));
+  assert.match(doc.getElementById('root').textContent,/allStored/);
+  await until(()=>root.querySelectorAll('g.node.highlighted').length===1);
+  assert.match(root.querySelector('g.node.highlighted').textContent,/Replica/);
+  click('Back to rule selection');
+  await until(()=>doc.querySelector('.cf-unsat'));
+  const boxes = doc.querySelectorAll('.cf-keep-rule input');
+  assert.equal(boxes.length,modular ? 3 : 2);
+  boxes[0].click(); boxes[boxes.length-1].click();
+  click('Find a counterfactual');
+  await until(()=>doc.getElementById('root').textContent.includes('No counterfactual with these rules kept'));
+  console.log('PASS  Cope and Drag, both witnesses, graph highlights, back and pins', model, offline ? '(offline)' : live ? '(HTTP)' : '(Java provider)');
+} catch (e) {
+  console.log('DOM',doc.getElementById('root').textContent.replace(/\s+/g,' ').slice(0,750));
+  console.error(e.stack?.slice(0,1100)); process.exitCode=1;
+} finally {
+  if(errors.length){console.error(errors.slice(-8));process.exitCode=1;}
+  proc?.kill(); win.close();
+}
+

@@ -1,0 +1,115 @@
+--- a/SimpleGUI.java
++++ b/SimpleGUI.java
+@@ -14,6 +14,8 @@
+  */
+ 
+ package edu.mit.csail.sdg.alloy4whole;
++
++import org.alloytools.counterfactual.Bridge;
+ 
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.AnalyzerHeight;
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.AnalyzerWidth;
+@@ -397,9 +399,9 @@
+         if (Util.onMac())
+             frame.getRootPane().putClientProperty("windowModified", Boolean.valueOf(t.modified()));
+         if (t.isFile())
+-            frame.setTitle(t.getFilename());
++            frame.setTitle("Malatium · " + t.getFilename());
+         else
+-            frame.setTitle("Alloy Analyzer " + Version.getShortversion());
++            frame.setTitle("Malatium · Alloy Analyzer " + Version.getShortversion());
+         toolbar.setBorder(new OurBorder(false, false, text.count() <= 1, false));
+         int c = t.getCaret();
+         int y = t.getLineOfOffset(c) + 1;
+@@ -1648,6 +1650,10 @@
+         if (wrap)
+             return wrapMe(arg);
+ 
++        if (arg.startsWith("CND: ")) {
++            Bridge.browse(arg);
++            return null;
++        }
+         if (!TYPED_P.matcher(arg).lookingAt()) {
+             arg = "XML: " + arg;
+         }
+@@ -2020,7 +2026,7 @@
+         frame.setSize(width, height);
+         frame.setLocation(x, y);
+         frame.setVisible(true);
+-        frame.setTitle("Alloy Analyzer " + Version.version() + " loading... please wait...");
++        frame.setTitle("Malatium · Alloy Analyzer " + Version.version() + " loading... please wait...");
+         final int windowWidth = width;
+         // We intentionally call setVisible(true) first before settings the
+         // "please wait" title,
+@@ -2171,7 +2177,7 @@
+         all.add(status, BorderLayout.SOUTH);
+ 
+         // Generate some informative log messages
+-        log.logBold("Alloy Analyzer ");
++        log.logBold("Malatium · Alloy Analyzer ");
+         log.logLink("[what is new]", "https://alloytools.org/alloy6.html");
+         log.log(" ");
+         log.logLink("[spec]", "https://alloytools.org/spec.html");
+--- a/SimpleReporter.java
++++ b/SimpleReporter.java
+@@ -14,6 +14,9 @@
+  */
+ 
+ package edu.mit.csail.sdg.alloy4whole;
++
++import org.alloytools.counterfactual.Bridge;
++import org.alloytools.counterfactual.Result;
+ 
+ import java.io.File;
+ import java.io.FileOutputStream;
+@@ -200,6 +203,13 @@
+                 span.setLength(len3);
+                 span.log("" + array[1]);
+             }
++            if (array[0].equals("cnd")) {
++                Result result = (Result) array[1];
++                span.log("   ");
++                span.logLink(result.xml() == null ? "Explore counterfactuals in Cope and Drag"
++                                                  : "View in Cope and Drag", Bridge.register(result));
++                span.log("\n\n");
++            }
+             if (array[0].equals("link")) {
+                 span.logLink((String) (array[1]), (String) (array[2]));
+             }
+@@ -778,6 +788,14 @@
+                             ai = TranslateAlloyToKodkod.execute_commandFromBook(rep, world.getAllReachableSigs(), cmd, options);
+                         } catch (Exception e1) {
+                             exc = e1;
++                        }
++                        if (ai != null && !ai.opt.solver.isTransformer()) {
++                            try {
++                                if (Result.eligible(cmd, sigs))
++                                    cb(out, "cnd", Result.capture(map, options, resolutionMode, i, cmd, ai));
++                            } catch (RuntimeException error) {
++                                cb(out, "", "   Cope and Drag unavailable: " + error.getMessage() + "\n");
++                            }
+                         }
+                         if (ai == null)
+                             result.add(null);
+--- a/CompModule.java
++++ b/CompModule.java
+@@ -1881,11 +1881,18 @@
+             if (formula.errors.size() > 0)
+                 errors = errors.make(formula.errors);
+             else {
+-                s.addFact(formula);
++                if (!(rep instanceof SignatureFactHandler handler && handler.takeSignatureFact(s, formula)))
++                    s.addFact(formula);
+                 rep.typecheck("Fact " + s + "$fact: " + formula.type() + "\n");
+             }
+         }
+         return errors;
++    }
++
++    /** On a diagnostic parse only, the reporter may take ownership of a
++     * resolved fact so that the caller can explicitly quantify its clauses. */
++    public interface SignatureFactHandler {
++        boolean takeSignatureFact(Sig sig, Expr body);
+     }
+ 
+     /**

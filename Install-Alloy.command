@@ -1,0 +1,16 @@
+#!/bin/bash
+# Optional local copy. Leave the current Alloy installation and any existing project alone.
+set -euo pipefail
+cd "$(dirname "$0")"
+target=${1:-"$HOME/Desktop/Malatium"}
+mkdir -p "$target"
+files=(.gitignore README.md NOTICE.txt Launch-Alloy.command build.sh test.sh package.sh examples patches src tests ui dist)
+for item in "${files[@]}"; do
+  if [ -e "$target/$item" ] || [ -L "$target/$item" ]; then
+    printf 'Already present: %s. No files copied.\n' "$target/$item" >&2
+    exit 1
+  fi
+done
+cp -Rp "${files[@]}" "$target/"
+printf 'Copied to %s. Open Launch-Alloy.command to start.\n' "$target"
+
