@@ -22,35 +22,43 @@ final class Evidence {
 
     Violation explain(NearMiss.Rule rule) {
         List<Case> cases = new ArrayList<>();
-        try {
-            Expr x = rule.expr().deNOP();
-            if (x instanceof ExprQt q && q.op == ExprQt.Op.ALL) {
-                // A comprehension finds exactly the assignments for which the
-                // universally quantified body is false, respecting disjointness.
-                Expr failures = ExprQt.Op.COMPREHENSION.make(q.pos, null, q.decls, q.sub.not());
-                if (failures.errors.isEmpty() && solution.eval(failures) instanceof A4TupleSet rows) {
-                    for (A4Tuple row : rows) {
-                        if (row.arity() != q.count()) continue;
-                        List<Binding> bindings = new ArrayList<>();
-                        Map<ExprVar,Expr> env = new LinkedHashMap<>();
-                        for (int j = 0; j < row.arity(); j++) {
-                            String name = row.atom(j);
-                            Expr value = atoms.get(name);
-                            if (value == null && name.matches("-?[0-9]+"))
-                                value = ExprConstant.makeNUMBER(Integer.parseInt(name));
-                            if (value != null) env.put(q.get(j), value);
-                            bindings.add(new Binding(q.get(j).label, name));
-                        }
-                        cases.add(new Case(bindings, env.size() == q.count()
-                            ? observe(q.sub, env) : List.of()));
-                    }
-                }
-            } else cases.add(new Case(List.of(), observe(rule.expr(), Map.of())));
-        } catch (RuntimeException unsupported) {
-            // Higher-order binders and some Kodkod translations cannot be evaluated.
-            // The correction and its source location are still independently known.
-        }
+        explain(rule.expr(), List.of(), Map.of(), cases);
         return new Violation(rule.formula(), cases);
+    }
+
+    // A signature clause can bind more variables inside the implicit "all
+    // this: S". Evaluate each inner domain with the outer bindings in scope.
+    private void explain(Expr expr, List<Binding> bindings, Map<ExprVar,Expr> env, List<Case> cases) {
+        int before = cases.size();
+        try {
+            Expr x = expr.deNOP();
+            if (!(x instanceof ExprQt q && q.op == ExprQt.Op.ALL)) {
+                cases.add(new Case(bindings, observe(expr, env)));
+                return;
+            }
+            Expr failures = ExprQt.Op.COMPREHENSION.make(q.pos, null, q.decls, q.sub.not());
+            if (failures.errors.isEmpty() && eval(failures, env) instanceof A4TupleSet rows) {
+                for (A4Tuple row : rows) {
+                    if (row.arity() != q.count()) continue;
+                    List<Binding> next = new ArrayList<>(bindings);
+                    Map<ExprVar,Expr> scope = new LinkedHashMap<>(env);
+                    for (int j = 0; j < row.arity(); j++) {
+                        String name = row.atom(j);
+                        Expr value = atoms.get(name);
+                        if (value == null && name.matches("-?[0-9]+"))
+                            value = ExprConstant.makeNUMBER(Integer.parseInt(name));
+                        if (value != null) scope.put(q.get(j), value);
+                        next.add(new Binding(q.get(j).label, name));
+                    }
+                    if (scope.size() == env.size() + q.count()) explain(q.sub, next, scope, cases);
+                    else cases.add(new Case(next, List.of()));
+                }
+            }
+        } catch (RuntimeException unsupported) {
+            // Some binders and expressions cannot be evaluated. Preserve
+            // independently established outer bindings in that case.
+        }
+        if (cases.size() == before && !bindings.isEmpty()) cases.add(new Case(bindings, List.of()));
     }
 
     private Object eval(Expr expr, Map<ExprVar,Expr> env) throws Err {

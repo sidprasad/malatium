@@ -53,6 +53,9 @@ sig Disk {
 Malatium can relax `lone copies` while retaining `some copies`. Each clause
 is a separate rule, even when the signature comes from another user module.
 The panel shows the signature, source file, line and a binding for `this`.
+For nested universal quantifiers, it can show the inner bindings too.
+Separate instantiations of a parameterized module have independent rules,
+identified by their module aliases.
 With more than five rules, you can filter the list by file, signature,
 predicate or expression. Filtering leaves all pin choices in effect.
 
@@ -78,7 +81,9 @@ number of atoms. It does not remove the signature or change its fields.
   scope ranges and chained commands are unsupported.
 
 The search uses SAT4J and works independently of the solver's unsat core.
-It grows a satisfiable subset of the rules in a fixed order. Each rejected
+It grows a satisfiable subset of the rules in a fixed order. It tries
+consecutive rules together and uses binary search to locate the first
+conflict in a failing batch. Each rejected
 rule would make the retained subset inconsistent. The rejected rules form
 an **inclusion-minimal correction set**. Different corrections may have
 different sizes. To find another, Malatium requires at least one rule from

@@ -14,7 +14,7 @@ public class WorkerTest {
     public static void main(String[] args) throws Exception {
         var task = new SimpleReporter.SimpleTask1();
         task.options = new A4Options();
-        String model = Path.of("examples/storage.als").toRealPath().toString();
+        String model = Path.of("examples/placement.als").toRealPath().toString();
         task.options.originalFilename = model;
         task.tempdir = Files.createTempDirectory("alloy-worker-").toString();
         task.bundleIndex = -1;
@@ -22,6 +22,8 @@ public class WorkerTest {
         task.resolutionMode = 1;
         task.map = new HashMap<>();
         task.map.put(model, Files.readString(Path.of(model)).replace("placement:", "unsaved:"));
+        String disks = Path.of("examples/disks.als").toRealPath().toString();
+        task.map.put(disks, Files.readString(Path.of(disks)).replace("lone copies", "one copies"));
         task.run(new WorkerEngine.WorkerCallback() {
             public void callback(Object message) {
                 if (!(message instanceof Object[] msg)) return;
@@ -42,8 +44,9 @@ public class WorkerTest {
         assert results.size()==2 : events;
         var p = new Provider(results.get(0));
         assert p.model.command.label.equals("unsaved");
-        assert p.model.rules.size()==2;
-        assert p.model.find(Set.of(), List.of()).dropped().equals(List.of(1));
+        assert p.model.rules.size()==3;
+        assert p.model.rules.get(2).formula().text().equals("one copies");
+        assert p.model.find(Set.of(), List.of()).dropped().equals(List.of(2));
         assert results.get(1).xml().contains("Replica$0");
         assert new Provider(results.get(1)).initial().get("format").equals("alloy");
         assert events.indexOf("unsat") < events.indexOf("cnd") && events.indexOf("sat") < events.lastIndexOf("cnd");

@@ -61,6 +61,19 @@ public class SignatureTest {
             "run {} for exactly 2 N");
         differential("acyclic", "sig N { link: lone N }",
             new String[]{"some link", "this not in this.^@link"}, "run {} for exactly 2 N");
+        differential("calls", "pred yes[n: set N] { some n } sig N { link: set N }",
+            new String[]{"yes[link]", "not yes[link]"}, "run {} for exactly 1 N");
+        var nested = new Provider(run("inner", "sig N { link: one N } { all x: link | no x.@link } "
+            + "run {} for exactly 2 N")).model;
+        var sample = nested.find(Set.of(), List.of());
+        var cases = new Evidence(nested, sample.solution()).explain(nested.rules.get(0)).cases();
+        assert cases.size() == 2 : cases;
+        for (var item : cases) {
+            assert item.bindings().get(0).variable().equals("this");
+            assert item.bindings().get(1).variable().equals("x");
+            var edge = (List<?>) ((List<?>)item.evaluations().get(0).get("tuples")).get(0);
+            assert edge.get(0).equals(item.bindings().get(1).atom()) : item;
+        }
         var literal = new Provider(run("strSig", "one sig N {} { no String some \"x\" } run {}")).model;
         var w = literal.find(Set.of(), List.of());
         assert w.dropped().equals(List.of(0)) && !w.more() : w;
@@ -93,6 +106,27 @@ public class SignatureTest {
         var snapshot = run("usesSub", "open sub\nrun {} for exactly 1 S");
         Files.writeString(DIR.resolve("sub.als"), "module sub\nsig S {}");
         compare(snapshot, 1, 1);
+        Files.writeString(DIR.resolve("parameterized.als"),
+            "module parameterized[T]\nsig Part { xs: set T } { some xs no xs }");
+        var modules = run("twoUses", """
+            open parameterized[A] as left
+            open parameterized[B] as right
+            one sig A, B {}
+            run {} for exactly 1 left/Part, exactly 1 right/Part
+            """);
+        compare(modules, 4, 4);
+        var labels = new Provider(modules).model.rules.stream()
+            .map(rule -> rule.formula().signature()).toList();
+        assert labels.equals(List.of("left/Part", "left/Part", "right/Part", "right/Part")) : labels;
+
+        // Exercise conflicting prefixes both inside a batch and at its boundary.
+        for (int index : List.of(0, 1, 3, 13, 31, 63)) {
+            var many = new Provider(run("many", "one sig N {} { " + "some this\n".repeat(index)
+                + "no this\n" + "some this\n".repeat(63 - index) + "} run {}")).model;
+            var only = many.find(Set.of(), List.of());
+            assert only.dropped().equals(List.of(index)) && !only.more();
+            assert many.find(Set.of(index), List.of()) == null;
+        }
         System.out.println("PASS  per-clause signature facts, fresh Alloy parses, imports, check goals and evidence");
     }
 }

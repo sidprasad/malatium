@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import assert from 'node:assert/strict';
@@ -9,9 +9,22 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const wait = ms => new Promise(r=>setTimeout(r, ms));
 const offline = process.argv.includes('--offline');
 const live = process.argv.includes('--http');
-const modular = process.argv.includes('--modular') || offline || live;
-const model = modular ? 'examples/placement.als' : 'examples/storage.als';
-const proc = offline ? null : spawn('java', ['-Dorg.slf4j.simpleLogger.defaultLogLevel=warn','-cp',process.env.ALLOY_CP || 'dist/Malatium.jar','org.alloytools.counterfactual.Explore',model,'0',...live ? [] : ['--stdio']],{stdio:['pipe','pipe','inherit']});
+const filtered = process.argv.includes('--filter');
+const modular = process.argv.includes('--modular') || offline || live || filtered;
+let model = modular ? 'examples/placement.als' : 'examples/storage.als';
+if (filtered) {
+  const source = readFileSync(model, 'utf8');
+  const dir = 'build/fixtures/filter';
+  mkdirSync(dir, { recursive: true });
+  copyFileSync('examples/disks.als', dir + '/disks.als');
+  model = dir + '/placement.als';
+  writeFileSync(model, source.replace('{ allStored }', '{ allStored some Disk some Replica some copies }'));
+}
+const proc = offline ? null : spawn('java', [
+  '-Dorg.slf4j.simpleLogger.defaultLogLevel=warn','-cp',
+  process.env.ALLOY_CP || 'dist/Malatium.jar',
+  'org.alloytools.counterfactual.Explore', model, '0', ...(live ? [] : ['--stdio'])
+], { stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = offline ? null : createInterface({input:proc.stdout})[Symbol.asyncIterator]();
 const vc = new VirtualConsole();
 const errors = [];
@@ -95,8 +108,27 @@ try {
   click('Back to rule selection');
   await until(()=>doc.querySelector('.cf-unsat'));
   const boxes = doc.querySelectorAll('.cf-keep-rule input');
-  assert.equal(boxes.length,modular ? 3 : 2);
-  boxes[0].click(); boxes[boxes.length-1].click();
+  assert.equal(boxes.length, filtered ? 6 : modular ? 3 : 2);
+  if (filtered) {
+    const input = doc.querySelector('.cf-rule-filter');
+    doc.querySelector('.cf-rule-selection summary').click();
+    const search = async (text, count) => {
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value').set;
+      setter.call(input, text);
+      input.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await until(() => doc.querySelectorAll('.cf-keep-rule').length === count);
+    };
+    await search('disks/Disk', 2);
+    await search('disks.als:9', 1);
+    doc.querySelector('.cf-keep-rule input').click();
+    await search('', 6);
+    assert.ok(doc.querySelectorAll('.cf-keep-rule input')[5].checked);
+    await search('allStored', 1);
+    doc.querySelector('.cf-keep-rule input').click();
+    assert.match(doc.querySelector('.cf-rule-selection summary').textContent, /2 kept/);
+  } else {
+    boxes[0].click(); boxes[boxes.length-1].click();
+  }
   click('Find a counterfactual');
   await until(()=>doc.getElementById('root').textContent.includes('No counterfactual with these rules kept'));
   console.log('PASS  Cope and Drag, both witnesses, graph highlights, back and pins', model, offline ? '(offline)' : live ? '(HTTP)' : '(Java provider)');

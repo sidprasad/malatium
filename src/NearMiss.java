@@ -21,7 +21,6 @@ final class NearMiss {
     final List<Rule> fixed = new ArrayList<>();
     private Expr background = ExprConstant.TRUE;
 
-
     // Only the diagnostic parse uses this hook. Normally the translator enforces
     // every Sig.getFacts() entry, even after changing the command formula.
     private static final class SignatureFacts extends A4Reporter implements CompModule.SignatureFactHandler {
@@ -165,16 +164,33 @@ final class NearMiss {
         for (List<Integer> d : previous) retained = retained.and(block(d));
         A4Solution witness = solve(retained);
         if (!witness.satisfiable()) return null;
-        List<Integer> dropped = new ArrayList<>();
+        List<Integer> pending = new ArrayList<>(), dropped = new ArrayList<>();
+        for (int i = 0; i < rules.size(); i++) if (!keep.contains(i)) pending.add(i);
         Expr base = retained;
-        for (int i = 0; i < rules.size(); i++) {
-            if (keep.contains(i)) continue;
-            Expr candidate = retained.and(rules.get(i).expr);
-            A4Solution trial = solve(candidate);
-            if (!trial.satisfiable()) dropped.add(i);
-            else {
-                retained = candidate;
+        // A satisfiable batch has satisfiable prefixes. Grow batches until a
+        // conflict, then binary-search for the first rule that would fail the
+        // original one-at-a-time greedy search. failedEnd is exclusive.
+        int batch = 1, failedEnd = -1;
+        for (int start = 0; start < pending.size();) {
+            if (failedEnd == start + 1) {
+                dropped.add(pending.get(start++));
+                failedEnd = -1;
+                batch = 1;
+                continue;
+            }
+            int count = failedEnd < 0 ? Math.min(batch, pending.size() - start) : (failedEnd - start) / 2;
+            List<Expr> candidate = new ArrayList<>();
+            candidate.add(retained);
+            for (int j = start; j < start + count; j++) candidate.add(rules.get(pending.get(j)).expr);
+            Expr conjunction = ExprList.make(null, null, ExprList.Op.AND, candidate);
+            A4Solution trial = solve(conjunction);
+            if (trial.satisfiable()) {
+                retained = conjunction;
                 witness = trial;
+                start += count;
+                batch = count * 2;
+            } else {
+                failedEnd = start + count;
             }
         }
         if (dropped.isEmpty()) throw new IllegalStateException("The original command is satisfiable.");

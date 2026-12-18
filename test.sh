@@ -11,6 +11,7 @@ done
 python3 ui/demo.py
 node tests/smoke.mjs
 node tests/smoke.mjs --modular
+node tests/smoke.mjs --filter
 node tests/smoke.mjs --offline
 if [ "${1:-}" = --http ]; then node tests/smoke.mjs --http; fi
 

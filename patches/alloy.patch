@@ -93,7 +93,22 @@
                              result.add(null);
 --- a/CompModule.java
 +++ b/CompModule.java
-@@ -1881,11 +1881,18 @@
+@@ -451,10 +451,12 @@
+                     ExprBadCall bc = (ExprBadCall) y;
+                     if (bc.args.size() < bc.fun.count()) {
+                         ConstList<Expr> newargs = Util.append(bc.args, arg);
++                        // Keep the call's closing bracket in the source range.
++                        Pos end = closingBracket == null || closingBracket == Pos.UNKNOWN ? bc.closingBracket : closingBracket;
+                         if (applicable(bc.fun, newargs))
+-                            y = ExprCall.make(bc.pos, bc.closingBracket, bc.fun, newargs, bc.extraWeight);
++                            y = ExprCall.make(bc.pos, end, bc.fun, newargs, bc.extraWeight);
+                         else
+-                            y = ExprBadCall.make(bc.pos, bc.closingBracket, bc.fun, newargs, bc.extraWeight);
++                            y = ExprBadCall.make(bc.pos, end, bc.fun, newargs, bc.extraWeight);
+                     } else {
+                         y = ExprBinary.Op.JOIN.make(pos, closingBracket, arg, y);
+                     }
+@@ -1881,11 +1883,18 @@
              if (formula.errors.size() > 0)
                  errors = errors.make(formula.errors);
              else {
