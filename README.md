@@ -6,15 +6,21 @@ When a command is UNSAT, Malatium looks for a near miss in the same scope.
 It shows an instance and a minimal set of constraints you’d have to relax
 to make it possible. This works for static commands with a single scope.
 
-## Try it
+## Install
 
-Download and unpack the **Malatium** artifact from a [successful build](https://github.com/sidprasad/malatium/actions/workflows/build.yml).
-Open `dist/storage-demo.html` for an offline demo, or launch the Analyzer
-with Java 17+.
+[Download Malatium.zip](https://github.com/sidprasad/malatium/releases/latest/download/Malatium.zip)
+and unzip it. Malatium runs alongside any existing Alloy installation.
+For an offline demo, open `dist/storage-demo.html` in your browser. No Java required.
+
+For the Analyzer, install [Java 17 or later](https://adoptium.net/temurin/releases/?version=17)
+and run this command from the extracted `Malatium` folder. On macOS you can
+also double-click `Launch-Alloy.command`.
 
 ```sh
 java -jar dist/Malatium.jar gui examples/placement.als
 ```
+
+## Try it
 
 Run **placement**. Three replicas have to fit on two disks, each of which
 can hold only one. Click **Explore counterfactuals**.
@@ -41,3 +47,6 @@ git -C "$CND_REPO" checkout --detach 7f51f06190db7ed24c651716f1308f72402f6903
 yarn --cwd "$CND_REPO" install --frozen-lockfile
 ./build.sh --ui && ./test.sh && ./package.sh
 ```
+
+To publish a release, bump `VERSION` on `main`. After the build and tests
+pass, GitHub Actions tags the commit (e.g. `v0.1.0`) and publishes `Malatium.zip`.

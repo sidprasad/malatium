@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 target=${1:-"$HOME/Desktop/Malatium"}
 mkdir -p "$target"
-files=(.gitignore README.md NOTICE.txt Launch-Alloy.command build.sh test.sh package.sh examples patches src tests ui dist)
+files=(.gitignore README.md NOTICE.txt VERSION Launch-Alloy.command build.sh test.sh package.sh examples patches src tests ui dist)
 for item in "${files[@]}"; do
   if [ -e "$target/$item" ] || [ -L "$target/$item" ]; then
     printf 'Already present: %s. No files copied.\n' "$target/$item" >&2

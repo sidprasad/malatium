@@ -35,3 +35,44 @@ jobs:
           name: Malatium
           path: dist/Malatium.zip
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: malatium-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Malatium
+      - name: Publish a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v$(unzip -p Malatium.zip Malatium/VERSION)"
+          if [[ ! $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION must contain a version such as 0.1.0"
+            exit 1
+          fi
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            echo "$tag already exists. Skipping release."
+            exit 0
+          fi
+          gh release create "$tag" Malatium.zip --target "$GITHUB_SHA" \
+            --title "Malatium $tag" --generate-notes --notes-file - <<'EOF'
+          Download **Malatium.zip** below and unzip it. Open `dist/storage-demo.html`
+          for an offline demo without Java.
+
+          To run the Analyzer, install Java 17 or later and run this command from
+          the extracted `Malatium` folder. On macOS you can also open `Launch-Alloy.command`.
+
+          ```sh
+          java -jar dist/Malatium.jar gui examples/placement.als
+          ```
+
+          Run **placement**, then click **Explore counterfactuals**.
+          EOF

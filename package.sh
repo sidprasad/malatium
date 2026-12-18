@@ -7,7 +7,7 @@ python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-files = ['README.md', 'NOTICE.txt', 'Launch-Alloy.command',
+files = ['README.md', 'NOTICE.txt', 'VERSION', 'Launch-Alloy.command',
          'dist/Malatium.jar', 'dist/storage-demo.html']
 with ZipFile('build/Malatium.zip', 'w', compression=ZIP_DEFLATED) as archive:
     for path in [*map(Path, files), *sorted(Path('examples').glob('*.als'))]:
