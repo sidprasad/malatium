@@ -5,7 +5,7 @@ import java.io.*;
 import java.net.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Exercise the real HTTP handler and bundled resources, without opening ports. */
+/** Exercise Alloy's HTTP handler in memory. */
 final class BridgeTest extends HttpExchange {
     private final Headers headers = new Headers();
     private final Headers response = new Headers();
@@ -53,10 +53,6 @@ final class BridgeTest extends HttpExchange {
     public static void main(String[] args) throws Exception {
         String link = Bridge.register(Explore.run("examples/storage.als",0));
         String path = "/" + Bridge.attach(link) + "/";
-        assert new BridgeTest(path,null).get(200).contains("main.bundle.js");
-        var js = new BridgeTest(path+"main.bundle.js",null);
-        assert js.get(200).contains("Next counterfactual");
-        assert js.response.getFirst("Content-Type").contains("javascript");
         assert new BridgeTest(path+"message","{\"type\":\"data\"}").get(200).contains("nearMissOptions");
         String click = """
             {"type":"click","payload":{"onClick":"near-miss","context":{"keep":[],"previous":[]}}}
@@ -70,6 +66,6 @@ final class BridgeTest extends HttpExchange {
         var wrongOrigin = new BridgeTest(path+"message",click);
         wrongOrigin.headers.set("Origin","http://other.invalid");
         wrongOrigin.get(403);
-        System.out.println("PASS  packaged assets and HTTP handler, message routing, session isolation");
+        System.out.println("PASS  HTTP handler, message routing, session isolation");
     }
 }

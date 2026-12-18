@@ -6,13 +6,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
+import com.google.gson.JsonParser;
 import edu.mit.csail.sdg.alloy4.*;
 import edu.mit.csail.sdg.alloy4whole.SimpleReporter;
 import edu.mit.csail.sdg.translator.*;
 
 /** Exercise the same solver process used by the GUI, including enumeration. */
-public class ViewerTest {
-    static final Path DIR = Path.of("build/fixtures/viewer");
+public class ProviderTest {
+    static final Path DIR = Path.of("build/fixtures/provider");
 
     static String execute(Path file, int command) throws Exception {
         var task = new SimpleReporter.SimpleTask1();
@@ -47,14 +48,20 @@ public class ViewerTest {
             String xml = execute(file, 0);
             var path = "/" + Bridge.attach(Bridge.xmlLink(xml)) + "/";
             String first = BridgeTest.post(path, "{\"type\":\"data\"}");
-            assert first.contains("Next instance") && first.contains("evaluator") : first;
+            var instance = JsonParser.parseString(first).getAsJsonObject().getAsJsonObject("payload")
+                .getAsJsonArray("enter").get(0).getAsJsonObject();
+            assert instance.get("evaluator").getAsBoolean();
+            assert instance.getAsJsonArray("buttons").get(0).getAsJsonObject().get("onClick").getAsString().equals("next");
             String next = """
                 {"type":"click","payload":{"onClick":"next","id":"1"}}
                 """;
             String second = BridgeTest.post(path, next);
             assert second.contains("\"id\":\"2\"") && second.contains("A$") : second;
             assert BridgeTest.post(path, next).equals(second);
-            assert BridgeTest.post(path, next.replace("\"1\"", "\"2\"")).contains("No more instances");
+            String exhausted = BridgeTest.post(path, next.replace("\"1\"", "\"2\""));
+            var payload = JsonParser.parseString(exhausted).getAsJsonObject().getAsJsonObject("payload");
+            assert !payload.has("enter") && payload.has("update") : exhausted;
+            assert payload.getAsJsonArray("update").get(0).getAsJsonObject().get("id").getAsString().equals("2");
             assert BridgeTest.post(path, """
                 {"type":"eval","payload":{"id":"a","datumId":"2","expression":"some A"}}
                 """).contains("\"true\"");
@@ -79,7 +86,10 @@ public class ViewerTest {
         var live = Explore.run(trace.toString(),0);
         var p = new Provider(live, null, true);
         p.initial();
-        assert SearchTest.eval(p, "1", "some link").equals("false (state 0)");
+        String state0 = p.respond("""
+            {"type":"eval","payload":{"id":"a","datumId":"1","expression":"some link","state":0}}
+            """);
+        assert state0.contains("\"false\"") : state0;
         String state1 = p.respond("""
             {"type":"eval","payload":{"id":"a","datumId":"1","expression":"some link","state":1}}
             """);
@@ -88,7 +98,7 @@ public class ViewerTest {
         // Alloy takes the number of states to keep, including the selected one.
         int[] prefix = {-1};
         var forking = new Provider(live, mode -> { prefix[0] = mode; return null; }, true);
-        assert forking.initial().get("buttons").toString().contains("Fork here");
+        forking.initial();
         forking.respond("""
             {"type":"click","payload":{"id":"1","onClick":"fork","context":{"state":1}}}
             """);

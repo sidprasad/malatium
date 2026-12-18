@@ -39,5 +39,5 @@ export CND_REPO="$PWD/build/copeanddrag"
 git clone https://github.com/sidprasad/copeanddrag.git "$CND_REPO"
 git -C "$CND_REPO" checkout --detach 7f51f06190db7ed24c651716f1308f72402f6903
 yarn --cwd "$CND_REPO" install --frozen-lockfile
-./build.sh --ui && ./test.sh --http && ./package.sh
+./build.sh --ui && ./test.sh && ./package.sh
 ```
