@@ -1,12 +1,12 @@
 # Malatium
 
-Malatium is a fork of [the Alloy analyzer](FILL) that has extra support for debugging unsatisfiable/inconsistent specifications.
+Malatium is a fork of [the Alloy Analyzer](https://github.com/AlloyTools/org.alloytools.alloy) that has extra support for debugging unsatisfiable/inconsistent specifications.
 
 - When a command is UNSAT, Malatium looks for a near miss in the same scope.
 It shows an instance and a minimal set of constraints you’d have to relax
 to make it possible. This works for static commands with a single scope.
 
-- Malatium uses the [Cope and Drag](FILL URL) visualizer instead of the Allyo standard. This means that visualizations open up in a browser window.
+- Malatium uses [Cope and Drag](https://github.com/sidprasad/copeanddrag) instead of Alloy’s default visualizer. Visualizations open in your browser.
 
 ## Why Malatium?
 
