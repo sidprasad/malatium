@@ -9,9 +9,10 @@ if [ ! -f build/alloy.jar ]; then
   if [ -n "${ALLOY_JAR:-}" ]; then cp "$ALLOY_JAR" build/alloy.jar
   else curl -fSL "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar" -o build/alloy.jar; fi
 fi
-for file in SimpleReporter.java SimpleGUI.java CompModule.java; do
+for file in SimpleReporter.java SimpleGUI.java AlloyTextDocumentService.java CompModule.java; do
   folder=application/src/main/java/edu/mit/csail/sdg/alloy4whole
   if [ "$file" = CompModule.java ]; then folder=core/src/main/java/edu/mit/csail/sdg/parser; fi
+  if [ "$file" = AlloyTextDocumentService.java ]; then folder=lsp/src/main/java/org/alloytools/alloy/lsp/provider; fi
   [ -f "build/base/$file" ] || curl -fsSL "$base.$folder/$file" -o "build/base/$file"
   cp "build/base/$file" build/patched/
 done
@@ -25,9 +26,12 @@ END
 if [ "${1:-}" = --ui ] || [ ! -f build/web/index.html ]; then ./ui/build.sh; fi
 rm -rf build/classes
 mkdir -p build/classes
-javac -encoding UTF-8 --release 17 -proc:none -cp build/alloy.jar -d build/classes src/*.java build/patched/*.java
+javac -encoding UTF-8 --release 17 -proc:none -sourcepath build/patched -cp build/alloy.jar -d build/classes src/*.java build/patched/*.java
 cp NOTICE.txt build/web/NOTICE.txt
 cp build/alloy.jar build/Malatium.jar
+# Remove obsolete anonymous inner classes from the old viewer callbacks.
+zip -qd build/Malatium.jar 'edu/mit/csail/sdg/alloy4whole/SimpleGUI$*.class' \
+  'org/alloytools/alloy/lsp/provider/AlloyTextDocumentService$*.class'
 jar --update --file build/Malatium.jar -C build/classes . -C build web
 mv build/Malatium.jar dist/
 

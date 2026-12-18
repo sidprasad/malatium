@@ -3,6 +3,7 @@ package org.alloytools.counterfactual;
 import java.awt.Desktop;
 import java.io.*;
 import java.net.*;
+import edu.mit.csail.sdg.alloy4.Util;
 import java.util.*;
 import java.util.concurrent.*;
 import javax.swing.*;
@@ -11,26 +12,70 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** One loopback server per Analyzer, a separate capability URL per solved command. */
 public final class Bridge {
-    private static final Map<String,Result> results = new LinkedHashMap<>();
+    private static final String PREFIX = "SHOW: ";
+
+    record Session(Result result, SolutionEnumerator next, boolean temporal) {
+        Provider provider() { return new Provider(result, next, temporal); }
+    }
+
+    private static final Map<String,Session> results = new LinkedHashMap<>();
+    private static final Map<String,String> files = new LinkedHashMap<>();
     private static HttpServer server;
     private static final Map<String,Provider> open = new LinkedHashMap<>();
 
-    public static synchronized String register(Result result) {
+    public static String register(Result result) {
+        return register(new Session(result, null, false));
+    }
+
+    public static boolean isResult(String link) {
+        return link.startsWith(PREFIX);
+    }
+
+    /** Both Analyzer and language server receive the same worker event. SAT
+     * already has an XML link, while a diagnostic needs a new link. */
+    public static synchronized String registerResult(Object[] event) {
+        Result result = (Result) event[1];
+        if (result.xml() == null) return register(result);
+        String filename = (String) event[2];
+        boolean incremental = (boolean) event[3], temporal = (boolean) event[4];
+        String link = register(new Session(result, incremental ? SolutionEnumerator.worker(filename) : null, temporal));
+        files.put(Util.canon(filename), link);
+        return null;
+    }
+
+    static synchronized String register(Session session) {
         String key = UUID.randomUUID().toString();
-        results.put(key, result);
+        results.put(key, session);
         if (results.size() > 32) {
             String oldest = results.keySet().iterator().next();
             results.remove(oldest);
             open.remove(oldest);
+            files.values().removeIf(link -> link.equals(PREFIX + oldest));
         }
-        return "CND: " + key;
+        return PREFIX + key;
+    }
+
+    static String xmlLink(String filename) throws IOException {
+        synchronized (Bridge.class) {
+            String link = files.get(Util.canon(filename));
+            if (link != null) return link;
+        }
+        return register(Result.fromXml(new File(filename)));
+    }
+
+    public static void browseXml(String filename) {
+        browse(() -> xmlLink(filename));
     }
 
     public static void browse(String link) {
+        browse(() -> link);
+    }
+
+    private static void browse(Callable<String> link) {
         CompletableFuture.runAsync(() -> {
             try {
-                URI uri = start(link);
-                System.out.println("Cope and Drag: " + uri);
+                URI uri = start(link.call());
+                System.err.println("Malatium " + uri);
                 try {
                     Desktop.getDesktop().browse(uri);
                 } catch (Exception e) {
@@ -39,16 +84,16 @@ public final class Bridge {
                 }
             } catch (Exception e) {
                 SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null, e.toString(),
-                    "Could not open Cope and Drag", JOptionPane.ERROR_MESSAGE));
+                    "Could not open the result", JOptionPane.ERROR_MESSAGE));
             }
         });
     }
 
     static synchronized String attach(String link) throws IOException {
-        String key = link.substring("CND: ".length());
-        Result r = results.get(key);
+        String key = link.substring(PREFIX.length());
+        Session r = results.get(key);
         if (r == null) throw new IOException("Result expired. Execute the Alloy command again.");
-        open.computeIfAbsent(key, ignored -> new Provider(r));
+        open.computeIfAbsent(key, ignored -> r.provider());
         return key;
     }
 
@@ -58,7 +103,7 @@ public final class Bridge {
             HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             s.createContext("/", Bridge::handle);
             s.setExecutor(Executors.newFixedThreadPool(4, task -> {
-                Thread t = new Thread(task, "Cope and Drag");
+                Thread t = new Thread(task, "Malatium");
                 t.setDaemon(true);
                 return t;
             }));

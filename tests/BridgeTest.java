@@ -46,6 +46,10 @@ final class BridgeTest extends HttpExchange {
         assert code == expected : uri + ": " + code;
         return body.toString(UTF_8);
     }
+    static String post(String path, String request) throws Exception {
+        return new BridgeTest(path + "message", request).get(200);
+    }
+
     public static void main(String[] args) throws Exception {
         String link = Bridge.register(Explore.run("examples/storage.als",0));
         String path = "/" + Bridge.attach(link) + "/";
@@ -59,6 +63,8 @@ final class BridgeTest extends HttpExchange {
             """;
         String witness = new BridgeTest(path+"message",click).get(200);
         assert witness.contains("Disk$") && witness.contains("separated");
+        String pinned = post(path, click.replace("\"keep\":[]", "\"keep\":[0,1]"));
+        assert pinned.contains("fixed-unsat") && pinned.contains("\"keep\":[0,1]") : pinned;
         new BridgeTest(path+"../src/NearMiss.java",null).get(404);
         new BridgeTest("/not-a-session/",null).get(403);
         var wrongOrigin = new BridgeTest(path+"message",click);

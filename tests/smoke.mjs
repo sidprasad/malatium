@@ -12,6 +12,10 @@ const live = process.argv.includes('--http');
 const filtered = process.argv.includes('--filter');
 const modular = process.argv.includes('--modular') || offline || live || filtered;
 let model = modular ? 'examples/placement.als' : 'examples/storage.als';
+const viewerCase = ['sat','trace','meta','xml'].find(name => process.argv.includes('--' + name));
+if (viewerCase) {
+  model = 'build/fixtures/viewer/' + {sat:'next.als', trace:'trace.als', meta:'m.xml', xml:'saved.xml'}[viewerCase];
+}
 if (filtered) {
   const source = readFileSync(model, 'utf8');
   const dir = 'build/fixtures/filter';
@@ -80,6 +84,56 @@ try {
     const f = s.getAttribute('src');
     win.eval((f?await resource(f):s.textContent)+'\n//# sourceURL='+f);
   }
+  if (viewerCase) await checkVisualization();
+  else await checkCounterfactuals();
+} catch (e) {
+  console.log('DOM',doc.getElementById('root').textContent.replace(/\s+/g,' ').slice(0,750));
+  console.error(e.stack?.slice(0,1100)); process.exitCode=1;
+} finally {
+  if(errors.length){console.error(errors.slice(-8));process.exitCode=1;}
+  proc?.kill(); win.close();
+}
+
+async function checkVisualization() {
+  const root = () => doc.querySelector('webcola-cnd-graph')?.shadowRoot;
+  const nodes = () => root()?.querySelectorAll('g.node');
+  await until(() => nodes()?.length);
+  assert.equal(doc.querySelector('.cf-panel'), null);
+  const text = () => doc.getElementById('root').textContent;
+  if (viewerCase === 'sat') {
+    const count = nodes().length;
+    click('Next instance');
+    await until(() => nodes()?.length && nodes().length !== count);
+    assert.equal(nodes().length + count, 3);
+    click('Next instance');
+    await until(() => text().includes('No more instances'));
+    assert.ok(nodes().length, 'Last instance remains visible');
+  } else if (viewerCase === 'meta') {
+    assert.equal(nodes().length, 2);
+    assert.match(root().textContent, /Disk/);
+    assert.match(root().textContent, /Replica/);
+    assert.equal(root().querySelectorAll('path[data-link-id]').length, 1);
+    assert.doesNotMatch(text(), /Next instance/);
+  } else if (viewerCase === 'trace') {
+    assert.match(text(), /Next trace/);
+    assert.match(text(), /New configuration/);
+    assert.match(text(), /New initial state/);
+    click('Control Panel');
+    click('Time');
+    await until(() => doc.querySelector('[aria-label="Next State"]'));
+    assert.equal(root().querySelectorAll('path[data-link-id]').length, 0);
+    doc.querySelector('[aria-label="Next State"]').click();
+    await until(() => root()?.querySelectorAll('path[data-link-id]').length === 1);
+    click('Next trace');
+    await until(() => text().includes('ID: 2') || text().includes('No more results'));
+  } else {
+    assert.doesNotMatch(text(), /Next instance|Next trace/);
+    assert.equal(nodes().length, 1);
+  }
+  console.log('PASS  rendered', viewerCase, model);
+}
+
+async function checkCounterfactuals() {
   await until(()=>doc.querySelector('.cf-unsat'));
   assert.match(doc.getElementById('root').textContent,/placement/);
   click('Find a counterfactual');
@@ -132,11 +186,4 @@ try {
   click('Find a counterfactual');
   await until(()=>doc.getElementById('root').textContent.includes('No counterfactual with these rules kept'));
   console.log('PASS  Cope and Drag, both witnesses, graph highlights, back and pins', model, offline ? '(offline)' : live ? '(HTTP)' : '(Java provider)');
-} catch (e) {
-  console.log('DOM',doc.getElementById('root').textContent.replace(/\s+/g,' ').slice(0,750));
-  console.error(e.stack?.slice(0,1100)); process.exitCode=1;
-} finally {
-  if(errors.length){console.error(errors.slice(-8));process.exitCode=1;}
-  proc?.kill(); win.close();
 }
-

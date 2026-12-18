@@ -24,8 +24,29 @@ public record Result(Map<String,String> files, A4Options options, int resolution
         return true;
     }
 
+    /** Match Alloy's visualization test. isTemporal() checks the internal
+     * Kodkod representation, which may also wrap an ordinary instance. */
+    public static boolean isTrace(A4Solution solution) {
+        return solution.getMaxTrace() >= 0;
+    }
+
+    /** A saved XML file is data only. Never reopen model paths or execute
+     * visualizer code supplied by the file. Preserve every state of a trace. */
+    static Result fromXml(File file) throws IOException {
+        XMLNode root = new XMLNode(file);
+        if (!root.is("alloy") || !root.getChildren("instance").iterator().hasNext())
+            throw new IOException("This file contains no Alloy instance.");
+        XMLNode first = root.getChildren("instance").iterator().next();
+        boolean meta = "yes".equals(first.getAttribute("metamodel"));
+        var xml = new StringBuilder("<alloy>");
+        for (XMLNode state : root.getChildren("instance")) xml.append(state);
+        xml.append("</alloy>");
+        return new Result(Map.of(), null, 0, -1, meta ? "Metamodel" : first.getAttribute("command", file.getName()),
+            meta ? Metamodel.diagram(first) : xml.toString(), "", List.of());
+    }
+
     public static Result capture(Map<String,String> sources, A4Options opt, int resolution,
-                                 int i, Command c, A4Solution solution) {
+                                 int i, Command c, A4Solution solution, Iterable<Func> functions) {
         String layout = "";
         if (opt.originalFilename.endsWith(".als")) {
             Path sidecar = Path.of(opt.originalFilename.replaceFirst("\\.als$", ".cnd"));
@@ -45,12 +66,12 @@ public record Result(Map<String,String> files, A4Options options, int resolution
             }
         }
         return new Result(new LinkedHashMap<>(sources), opt.dup(), resolution, i, c.toString(),
-            solution.satisfiable() ? xml(solution) : null, layout, core);
+            solution.satisfiable() ? xml(solution, functions) : null, layout, core);
     }
 
-    static String xml(A4Solution sol) {
+    public static String xml(A4Solution sol, Iterable<Func> functions) {
         StringWriter text = new StringWriter();
-        sol.writeXML(new PrintWriter(text), List.of(), Map.of());
+        sol.writeXML(new PrintWriter(text), functions, Map.of());
         return text.toString();
     }
 

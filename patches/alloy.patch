@@ -2,14 +2,105 @@
 +++ b/SimpleGUI.java
 @@ -14,6 +14,8 @@
   */
- 
+
  package edu.mit.csail.sdg.alloy4whole;
 +
 +import org.alloytools.counterfactual.Bridge;
- 
+
  import static edu.mit.csail.sdg.alloy4.A4Preferences.AnalyzerHeight;
  import static edu.mit.csail.sdg.alloy4.A4Preferences.AnalyzerWidth;
-@@ -397,9 +399,9 @@
+@@ -77,7 +79,6 @@
+ import java.net.URISyntaxException;
+ import java.util.ArrayList;
+ import java.util.Date;
+-import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.Map;
+@@ -139,10 +140,8 @@
+ import edu.mit.csail.sdg.alloy4.A4Preferences.StringPref;
+ import edu.mit.csail.sdg.alloy4.A4Preferences.Verbosity;
+ import edu.mit.csail.sdg.alloy4.A4Reporter;
+-import edu.mit.csail.sdg.alloy4.Computer;
+ import edu.mit.csail.sdg.alloy4.Err;
+ import edu.mit.csail.sdg.alloy4.ErrorFatal;
+-import edu.mit.csail.sdg.alloy4.ErrorType;
+ import edu.mit.csail.sdg.alloy4.Listener;
+ import edu.mit.csail.sdg.alloy4.MailBug;
+ import edu.mit.csail.sdg.alloy4.OurAntiAlias;
+@@ -159,14 +158,10 @@
+ import edu.mit.csail.sdg.alloy4.Util;
+ import edu.mit.csail.sdg.alloy4.Version;
+ import edu.mit.csail.sdg.alloy4.WorkerEngine;
+-import edu.mit.csail.sdg.alloy4.XMLNode;
+-import edu.mit.csail.sdg.alloy4viz.VizGUI;
+ import edu.mit.csail.sdg.alloy4whole.SimpleReporter.SimpleCallback1;
+ import edu.mit.csail.sdg.alloy4whole.SimpleReporter.SimpleTask1;
+-import edu.mit.csail.sdg.alloy4whole.SimpleReporter.SimpleTask2;
+ import edu.mit.csail.sdg.ast.Browsable;
+ import edu.mit.csail.sdg.ast.Command;
+-import edu.mit.csail.sdg.ast.Expr;
+ import edu.mit.csail.sdg.ast.ExprVar;
+ import edu.mit.csail.sdg.ast.Module;
+ import edu.mit.csail.sdg.ast.Sig;
+@@ -177,10 +172,8 @@
+ import edu.mit.csail.sdg.sim.SimTupleset;
+ import edu.mit.csail.sdg.translator.A4Options;
+ import edu.mit.csail.sdg.translator.A4Solution;
+-import edu.mit.csail.sdg.translator.A4SolutionReader;
+ import edu.mit.csail.sdg.translator.A4Tuple;
+ import edu.mit.csail.sdg.translator.A4TupleSet;
+-import kodkod.engine.fol2sat.HigherOrderDeclException;
+ import kodkod.engine.satlab.SATFactory;
+
+ /**
+@@ -231,13 +224,10 @@
+     /** The JFrame for the main window. */
+     private JFrame                frame;
+
+-    /** The JFrame for the visualizer window. */
+-    private VizGUI                viz;
+-
+     /**
+      * The "File", "Edit", "Run", "Option", "Window", and "Help" menus.
+      */
+-    private JMenu                 filemenu, editmenu, runmenu, optmenu, windowmenu, windowmenu2, helpmenu;
++    private JMenu                 filemenu, editmenu, runmenu, optmenu, windowmenu, helpmenu;
+
+     /** The toolbar. */
+     private JToolBar              toolbar;
+@@ -287,11 +277,8 @@
+      */
+     private static final Color    background             = new Color(0.9f, 0.9f, 0.9f);
+
+-    /**
+-     * If subrunning==true: 0 means SAT solving; 1 means metamodel; 2 means global
+-     * enumeration; 3 means local enumeration.
+-     */
+-    private int                   subrunningTask         = 0;
++    /** A metamodel request always opens its result. */
++    private boolean               showingMetamodel;
+
+     /**
+      * The amount of memory (in MB) currently allocated for this.subprocess
+@@ -325,14 +312,12 @@
+     private String                latestAlloyVersionName = "unknown";
+
+     /**
+-     * If it's not "", then it is the XML filename for the latest satisfying
+-     * instance or the latest metamodel.
++     * Filename or result link for the most recent visualization.
+      */
+     private String                latestInstance         = "";
+
+     /**
+-     * If it's not "", then it is the latest instance or metamodel during the most
+-     * recent click of "Execute".
++     * Result to show automatically after execution finishes.
+      */
+     private String                latestAutoInstance     = "";
+
+@@ -397,9 +382,9 @@
          if (Util.onMac())
              frame.getRootPane().putClientProperty("windowModified", Boolean.valueOf(t.modified()));
          if (t.isFile())
@@ -21,18 +112,298 @@
          toolbar.setBorder(new OurBorder(false, false, text.count() <= 1, false));
          int c = t.getCaret();
          int y = t.getLineOfOffset(c) + 1;
-@@ -1648,6 +1650,10 @@
+@@ -748,8 +733,8 @@
+
+     private File getFile(String home) {
+         File file = OurDialog.askFile(frame, true, home, new String[] {
+-                                                                       ".als", ".md", "*"
+-        }, "Alloy (.als) or Markdown (.md) files");
++                                                                       ".als", ".md", ".xml", "*"
++        }, "Models (.als, .md) and Alloy instances (.xml)");
+         return file;
+     }
+
+@@ -936,7 +921,6 @@
+             if (frame != null) {
+                 SwingUtilities.updateComponentTreeUI(frame);
+                 SwingUtilities.updateComponentTreeUI(prefDialog);
+-                SwingUtilities.updateComponentTreeUI(viz.getFrame());
+             }
+         } catch (Throwable e) {
+         }
+@@ -1013,7 +997,7 @@
+             runmenu.removeAll();
+             menuItem(runmenu, "Execute Latest Command", 'E', 'E', doExecuteLatest());
+             runmenu.add(new JSeparator());
+-            menuItem(runmenu, "Show Latest Instance", 'L', 'L', doShowLatest(), latestInstance.length() > 0);
++            menuItem(runmenu, "Show Latest Result", 'L', 'L', doShowLatest(), latestInstance.length() > 0);
+             menuItem(runmenu, "Show Metamodel", 'M', 'M', doShowMetaModel());
+             if (Version.experimental)
+                 menuItem(runmenu, "Show Parse Tree", 'P', doShowParseTree());
+@@ -1094,10 +1078,7 @@
+         final int index = commandIndex;
+         if (WorkerEngine.isBusy())
+             return null;
+-        if (index == (-2))
+-            subrunningTask = 1;
+-        else
+-            subrunningTask = 0;
++        showingMetamodel = index == -2;
+         latestAutoInstance = "";
+         if (index >= 0)
+             latestCommand = index;
+@@ -1118,7 +1099,7 @@
+         int i = index;
+         if (i >= commands.size())
+             i = commands.size() - 1;
+-        SimpleCallback1 cb = new SimpleCallback1(this, null, log, VerbosityPref.get().ordinal(), latestAlloyVersionName, latestAlloyVersion);
++        SimpleCallback1 cb = new SimpleCallback1(this, log, VerbosityPref.get().ordinal(), latestAlloyVersionName, latestAlloyVersion);
+         SimpleTask1 task = new SimpleTask1();
+         A4Options opt = new A4Options();
+         opt.tempDirectory = alloyHome(frame) + fs + "tmp";
+@@ -1187,16 +1168,8 @@
+         if (latestAutoInstance.length() > 0) {
+             String f = latestAutoInstance;
+             latestAutoInstance = "";
+-            // [electrum] move to first state if global iteration
+-            if (subrunningTask == 2)
+-                viz.loadXML(f, true, 0);
+-            else if (subrunningTask == 3)
+-                viz.loadXML(f, true);
+-            else if (AutoVisualize.get() || subrunningTask == 1) {
++            if (AutoVisualize.get() || showingMetamodel)
+                 doVisualize(f);
+-            }
+-        } else {
+-            viz.noNewInstance();
+         }
+         return null;
+     }
+@@ -1257,12 +1230,12 @@
+         return null;
+     }
+
+-    /** This method displays the latest instance. */
++    /** This method displays the latest result. */
+     private Runner doShowLatest() {
+         if (wrap)
+             return wrapMe();
+         if (latestInstance.length() == 0)
+-            log.logRed("No previous instances are available for viewing.\n\n");
++            log.logRed("No result is available yet.\n\n");
+         else {
+             doVisualize(latestInstance);
+         }
+@@ -1271,39 +1244,25 @@
+
+     // ===============================================================================================================//
+
+-    /**
+-     * This method refreshes the "Window" menu for either the SimpleGUI window
+-     * (isViz==false) or the VizGUI window (isViz==true).
+-     */
+-    private Runner doRefreshWindow(Boolean isViz) {
+-        if (wrap)
+-            return wrapMe(isViz);
++    /** Refresh the model windows. Instance history lives in the browser. */
++    private Runner doRefreshWindow() {
++        if (wrap)
++            return wrapMe();
+         try {
+             wrap = true;
+-            JMenu w = (isViz ? windowmenu2 : windowmenu);
++            JMenu w = windowmenu;
+             w.removeAll();
+-            if (isViz) {
+-                viz.addMinMaxActions(w);
+-            } else {
+-                menuItem(w, "Minimize", 'M', doMinimize(), iconNo);
+-                menuItem(w, "Zoom", doZoom(), iconNo);
+-            }
++            menuItem(w, "Minimize", 'M', doMinimize(), iconNo);
++            menuItem(w, "Zoom", doZoom(), iconNo);
+             w.addSeparator();
+             int i = 0;
+             for (String f : text.getFilenames()) {
+                 JMenuItem it = new JMenuItem("Model: " + slightlyShorterFilename(f) + (text.modified(i) ? " *" : ""), null);
+-                it.setIcon((f.equals(text.get().getFilename()) && !isViz) ? iconYes : iconNo);
++                it.setIcon(f.equals(text.get().getFilename()) ? iconYes : iconNo);
+                 it.addActionListener(f.equals(text.get().getFilename()) ? doShow() : doOpenFile(f));
+                 w.add(it);
+                 i++;
+             }
+-            if (viz != null)
+-                for (String f : viz.getInstances()) {
+-                    JMenuItem it = new JMenuItem("Instance: " + viz.getInstanceTitle(f), null);
+-                    it.setIcon((isViz && f.equals(viz.getXMLfilename())) ? iconYes : iconNo);
+-                    it.addActionListener(doVisualize(f));
+-                    w.add(it);
+-                }
+         } finally {
+             wrap = false;
+         }
+@@ -1418,7 +1377,6 @@
+         text.setFont(f, n, TabSize.get());
+         status.setFont(new Font(f, Font.PLAIN, n));
+         log.setFontSize(n);
+-        viz.doSetFontSize(n);
+         return null;
+     }
+
+@@ -1648,6 +1606,10 @@
          if (wrap)
              return wrapMe(arg);
- 
-+        if (arg.startsWith("CND: ")) {
+
++        if (Bridge.isResult(arg)) {
 +            Bridge.browse(arg);
 +            return null;
 +        }
          if (!TYPED_P.matcher(arg).lookingAt()) {
              arg = "XML: " + arg;
          }
-@@ -2020,7 +2026,7 @@
+@@ -1700,7 +1662,7 @@
+                 log.logRed("Error reading the file \"" + filename + "\"\n");
+             }
+         } else if (arg.startsWith("XML: ")) { // XML: filename
+-            viz.loadXML(Util.canon(arg.substring(5)), false, 0);
++            Bridge.browseXml(Util.canon(arg.substring(5)));
+         } else
+             try {
+                 Desktop desktop = java.awt.Desktop.getDesktop();
+@@ -1717,6 +1679,10 @@
+         if (wrap)
+             return wrapMe(arg);
+         String f = Util.canon(arg);
++        if (f.toLowerCase(Locale.ROOT).endsWith(".xml")) {
++            Bridge.browseXml(f);
++            return null;
++        }
+         if (!text.newtab(f))
+             return null;
+         if (text.get().isFile())
+@@ -1726,42 +1692,6 @@
+         log.clearError();
+         return null;
+     }
+-
+-    /** This object performs solution enumeration. */
+-    private final Computer enumerator = new Computer() {
+-
+-        @Override
+-        public String compute(Object input) {
+-            final String[] arg = (String[]) input; // [electrum] additional argument to set the iteration operation
+-            OurUtil.show(frame);
+-            if (WorkerEngine.isBusy())
+-                throw new RuntimeException("Alloy4 is currently executing a SAT solver command. Please wait until that command has finished.");
+-            SimpleCallback1 cb = new SimpleCallback1(SimpleGUI.this, viz, log, VerbosityPref.get().ordinal(), latestAlloyVersionName, latestAlloyVersion);
+-            SimpleTask2 task = new SimpleTask2();
+-            task.filename = arg[0];
+-            task.index = Integer.valueOf(arg[1]);
+-            try {
+-                if (AlloyCore.isDebug())
+-                    WorkerEngine.runLocally(task, cb);
+-                else
+-                    WorkerEngine.run(task, SubMemory.get(), SubStack.get(), "", cb);
+-                // task.run(cb);
+-            } catch (Throwable ex) {
+-                WorkerEngine.stop();
+-                log.logBold("Fatal Error: Solver failed due to unknown reason.\n" + "One possible cause is that, in the Options menu, your specified\n" + "memory size is larger than the amount allowed by your OS.\n" + "Also, please make sure \"java\" is in your program path.\n");
+-                log.logDivider();
+-                log.flush();
+-                doStop(2);
+-                return arg[0];
+-            }
+-            subrunningTask = task.index < 1 ? 2 : 3; // [electrum] whether global iteration
+-            runmenu.setEnabled(false);
+-            runbutton.setVisible(false);
+-            showbutton.setEnabled(false);
+-            stopbutton.setVisible(true);
+-            return arg[0];
+-        }
+-    };
+
+     /** Converts an A4TupleSet into a SimTupleset object. */
+     private static SimTupleset convert(Object object) throws Err {
+@@ -1798,69 +1728,6 @@
+         return ct;
+     }
+
+-    /** This object performs expression evaluation. */
+-    private static Computer evaluator = new Computer() {
+-
+-        private String filename = null;
+-
+-        @Override
+-        public final Object compute(final Object input) throws Exception {
+-            if (input instanceof File) {
+-                filename = ((File) input).getAbsolutePath();
+-                return "";
+-            }
+-            if (!(input instanceof String[]))
+-                return "";
+-            // [electrum] evaluator takes two arguments, the second is the focused state
+-            final String[] strs = (String[]) input;
+-            if (strs[0].trim().length() == 0)
+-                return ""; // Empty line
+-            Module root = null;
+-            A4Solution ans = null;
+-            try {
+-                Map<String,String> fc = new LinkedHashMap<String,String>();
+-                XMLNode x = new XMLNode(new File(filename));
+-                if (!x.is("alloy"))
+-                    throw new Exception();
+-                String mainname = null;
+-                for (XMLNode sub : x)
+-                    if (sub.is("instance")) {
+-                        mainname = sub.getAttribute("filename");
+-                        break;
+-                    }
+-                if (mainname == null)
+-                    throw new Exception();
+-                for (XMLNode sub : x)
+-                    if (sub.is("source")) {
+-                        String name = sub.getAttribute("filename");
+-                        String content = sub.getAttribute("content");
+-                        fc.put(name, content);
+-                    }
+-                root = CompUtil.parseEverything_fromFile(A4Reporter.NOP, fc, mainname, (Version.experimental && ImplicitThis.get()) ? 2 : 1);
+-                ans = A4SolutionReader.read(root.getAllReachableSigs(), x);
+-                for (ExprVar a : ans.getAllAtoms()) {
+-                    root.addGlobal(a.label, a);
+-                }
+-                for (ExprVar a : ans.getAllSkolems()) {
+-                    root.addGlobal(a.label, a);
+-                }
+-            } catch (Throwable ex) {
+-                throw new ErrorFatal("Failed to read or parse the XML file.");
+-            }
+-            try {
+-                Expr e = CompUtil.parseOneExpression_fromString(root, strs[0]);
+-                if (AlloyCore.isDebug() && VerbosityPref.get() == Verbosity.FULLDEBUG) {
+-                    SimInstance simInst = convert(root, ans);
+-                    if (simInst.wasOverflow())
+-                        return simInst.visitThis(e).toString() + " (OF)";
+-                }
+-                return ans.eval(e, Integer.valueOf(strs[1])).toString();
+-            } catch (HigherOrderDeclException ex) {
+-                throw new ErrorType("Higher-order quantification is not allowed in the evaluator.");
+-            }
+-        }
+-    };
+-
+     // ====== Main Method ====================================================//
+
+     /**
+@@ -1905,7 +1772,7 @@
+                         break;
+
+                     default :
+-                        if (cmd.endsWith(".als"))
++                        if (cmd.endsWith(".als") || cmd.toLowerCase(Locale.ROOT).endsWith(".xml"))
+                             remainingArgs.add(cmd);
+                         else {
+                             System.out.println("Unknown cmd " + cmd);
+@@ -2020,7 +1887,7 @@
          frame.setSize(width, height);
          frame.setLocation(x, y);
          frame.setVisible(true);
@@ -41,56 +412,506 @@
          final int windowWidth = width;
          // We intentionally call setVisible(true) first before settings the
          // "please wait" title,
-@@ -2171,7 +2177,7 @@
+@@ -2105,8 +1972,7 @@
+             editmenu = menu(bar, "&Edit", doRefreshEdit());
+             runmenu = menu(bar, "E&xecute", doRefreshRun());
+             optmenu = menu(bar, "&Options", doRefreshOption());
+-            windowmenu = menu(bar, "&Window", doRefreshWindow(false));
+-            windowmenu2 = menu(null, "&Window", doRefreshWindow(true));
++            windowmenu = menu(bar, "&Window", doRefreshWindow());
+             helpmenu = menu(bar, "&Help", null);
+             menuItem(helpmenu, "About Alloy...", 'A', doAbout());
+             menuItem(helpmenu, "Quick Guide", 'Q', doHelp());
+@@ -2114,10 +1980,6 @@
+         } finally {
+             wrap = false;
+         }
+-
+-        // Pre-load the visualizer
+-        viz = new VizGUI(false, "", windowmenu2, enumerator, evaluator, 2);
+-        viz.doSetFontSize(FontSize.get());
+
+         // Create the toolbar
+         try {
+@@ -2133,7 +1995,7 @@
+             toolbar.add(runbutton = OurUtil.button("Execute", "Executes the latest command", "images/24_execute.gif", doExecuteLatest()));
+             toolbar.add(stopbutton = OurUtil.button("Stop", "Stops the current analysis", "images/24_execute_abort2.gif", doStop(2)));
+             stopbutton.setVisible(false);
+-            toolbar.add(showbutton = OurUtil.button("Show", "Shows the latest instance", "images/24_graph.gif", doShowLatest()));
++            toolbar.add(showbutton = OurUtil.button("Show", "Show the latest result", "images/24_graph.gif", doShowLatest()));
+             toolbar.add(Box.createHorizontalGlue());
+             toolbar.setBorder(new OurBorder(false, false, false, false));
+         } finally {
+@@ -2171,7 +2033,7 @@
          all.add(status, BorderLayout.SOUTH);
- 
+
          // Generate some informative log messages
 -        log.logBold("Alloy Analyzer ");
 +        log.logBold("Malatium · Alloy Analyzer ");
          log.logLink("[what is new]", "https://alloytools.org/alloy6.html");
          log.log(" ");
          log.logLink("[spec]", "https://alloytools.org/spec.html");
+@@ -2216,7 +2078,7 @@
+         doRefreshRun();
+         OurUtil.enableAll(runmenu);
+         doRefreshOption();
+-        doRefreshWindow(false);
++        doRefreshWindow();
+         OurUtil.enableAll(windowmenu);
+         frame.setJMenuBar(bar);
+
 --- a/SimpleReporter.java
 +++ b/SimpleReporter.java
 @@ -14,6 +14,9 @@
   */
- 
+
  package edu.mit.csail.sdg.alloy4whole;
 +
 +import org.alloytools.counterfactual.Bridge;
 +import org.alloytools.counterfactual.Result;
- 
+
  import java.io.File;
  import java.io.FileOutputStream;
-@@ -200,6 +203,13 @@
+@@ -49,7 +52,6 @@
+ import edu.mit.csail.sdg.alloy4.WorkerEngine.WorkerTask;
+ import edu.mit.csail.sdg.alloy4.XMLNode;
+ import edu.mit.csail.sdg.alloy4viz.StaticInstanceReader;
+-import edu.mit.csail.sdg.alloy4viz.VizGUI;
+ import edu.mit.csail.sdg.ast.Command;
+ import edu.mit.csail.sdg.ast.Module;
+ import edu.mit.csail.sdg.ast.Sig;
+@@ -84,7 +86,6 @@
+     public static final class SimpleCallback1 implements WorkerCallback {
+
+         private final SimpleGUI         gui;
+-        private final VizGUI            viz;
+         private final SwingLogPanel     span;
+         private final Set<ErrorWarning> warnings = new HashSet<ErrorWarning>();
+         private final List<String>      results  = new ArrayList<String>();
+@@ -92,9 +93,8 @@
+         private final String            latestName;
+         private final int               latestVersion;
+
+-        public SimpleCallback1(SimpleGUI gui, VizGUI viz, SwingLogPanel span, int verbosity, String latestName, int latestVersion) {
++        public SimpleCallback1(SimpleGUI gui, SwingLogPanel span, int verbosity, String latestName, int latestVersion) {
+             this.gui = gui;
+-            this.viz = viz;
+             this.span = span;
+             this.verbosity = verbosity;
+             this.latestName = latestName;
+@@ -104,10 +104,7 @@
+
+         @Override
+         public void done() {
+-            if (viz != null)
+-                span.setLength(len2);
+-            else
+-                span.logDivider();
++            span.logDivider();
+             span.flush();
+             gui.doStop(0);
+         }
+@@ -183,15 +180,6 @@
+             if (!(msg instanceof Object[]))
+                 return;
+             Object[] array = (Object[]) msg;
+-            if (array[0].equals("pop")) {
+-                span.setLength(len2);
+-                String x = (String) (array[1]);
+-                if (viz != null && x.length() > 0)
+-                    OurDialog.alert(gui.getFrame(), x);
+-            }
+-            if (array[0].equals("declare")) {
+-                gui.doSetLatest((String) (array[1]));
+-            }
+             if (array[0].equals("S2")) {
+                 len3 = len2 = span.getLength();
+                 span.logBold("" + array[1]);
+@@ -199,6 +187,15 @@
+             if (array[0].equals("R3")) {
                  span.setLength(len3);
                  span.log("" + array[1]);
-             }
-+            if (array[0].equals("cnd")) {
-+                Result result = (Result) array[1];
-+                span.log("   ");
-+                span.logLink(result.xml() == null ? "Explore counterfactuals in Cope and Drag"
-+                                                  : "View in Cope and Drag", Bridge.register(result));
-+                span.log("\n\n");
 +            }
++            if (array[0].equals("cnd")) {
++                String link = Bridge.registerResult(array);
++                if (link != null) {
++                    if (gui != null) gui.doSetLatest(link);
++                    span.log("   ");
++                    span.logLink("Explore counterfactuals", link);
++                    span.log("\n\n");
++                }
+             }
              if (array[0].equals("link")) {
                  span.logLink((String) (array[1]), (String) (array[2]));
+@@ -273,7 +270,7 @@
+                 String filename = (String) (array[3]), formula = (String) (array[4]);
+                 results.add(filename);
+                 (new File(filename)).deleteOnExit();
+-                gui.doSetLatest(filename);
++                if (gui != null) gui.doSetLatest(filename);
+                 span.setLength(len3);
+                 span.log("   ");
+                 span.logLink(chk ? "Counterexample" : "Instance", "XML: " + filename);
+@@ -290,7 +287,7 @@
+                 String outf = (String) (array[1]);
+                 span.setLength(len2);
+                 (new File(outf)).deleteOnExit();
+-                gui.doSetLatest(outf);
++                if (gui != null) gui.doSetLatest(outf);
+                 span.logLink("Metamodel", "XML: " + outf);
+                 span.log(" successfully generated.\n\n");
              }
-@@ -778,6 +788,14 @@
+@@ -686,7 +683,7 @@
+                     return;
+                 }
+                 if (!sol.satisfiable()) {
+-                    cb("pop", "There are no more satisfying instances.\n\n" + "Note: due to symmetry breaking and other optimizations,\n" + "some equivalent solutions may have been omitted.");
++                    cb("exhausted");
+                     return;
+                 }
+                 String toString = sol.toString();
+@@ -703,7 +700,7 @@
+                     writeXML(null, mod, filename, sol, latestKodkodSRC);
+                     latestKodkod = sol;
+                 }
+-                cb("declare", filename);
++                cb("declare", filename, Result.xml(sol, mod.getAllReachableUserDefinedFunc()));
+                 return;
+             }
+         }
+@@ -765,6 +762,9 @@
+                 for (int i = 0; i < cmds.size(); i++)
+                     if (bundleIndex < 0 || i == bundleIndex) {
+                         synchronized (SimpleReporter.class) {
++                            // A new command replaces the worker's enumeration context.
++                            latestKodkodXML = null;
++                            latestKodkod = null;
+                             latestModule = world;
+                             latestKodkodSRC = ConstMap.make(map);
+                         }
+@@ -778,6 +778,15 @@
                              ai = TranslateAlloyToKodkod.execute_commandFromBook(rep, world.getAllReachableSigs(), cmd, options);
                          } catch (Exception e1) {
                              exc = e1;
 +                        }
 +                        if (ai != null && !ai.opt.solver.isTransformer()) {
 +                            try {
-+                                if (Result.eligible(cmd, sigs))
-+                                    cb(out, "cnd", Result.capture(map, options, resolutionMode, i, cmd, ai));
++                                if (ai.satisfiable() || Result.eligible(cmd, sigs))
++                                    cb(out, "cnd", Result.capture(map, options, resolutionMode, i, cmd, ai, world.getAllReachableUserDefinedFunc()),
++                                        tempXML, ai.satisfiable() && ai.isIncremental(), Result.isTrace(ai));
 +                            } catch (RuntimeException error) {
-+                                cb(out, "", "   Cope and Drag unavailable: " + error.getMessage() + "\n");
++                                cb(out, "", "   Could not prepare the result. " + error.getMessage() + "\n");
 +                            }
                          }
                          if (ai == null)
                              result.add(null);
+--- a/AlloyTextDocumentService.java
++++ b/AlloyTextDocumentService.java
+@@ -11,7 +11,6 @@
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.SubMemory;
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.SubStack;
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.Unrolls;
+-import static edu.mit.csail.sdg.alloy4.A4Preferences.VerbosityPref;
+ import static edu.mit.csail.sdg.alloy4.A4Preferences.WarningNonfatal;
+ import static org.alloytools.alloy.lsp.provider.AlloyLSMessageType.RunCompleted;
+ import static org.alloytools.alloy.lsp.provider.AlloyLSMessageType.RunResult;
+@@ -44,7 +43,6 @@
+ import java.util.Arrays;
+ import java.util.HashMap;
+ import java.util.HashSet;
+-import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.Objects;
+@@ -107,12 +105,9 @@
+ import com.google.gson.Gson;
+ import com.google.gson.JsonPrimitive;
+
+-import edu.mit.csail.sdg.alloy4.A4Preferences.Verbosity;
+ import edu.mit.csail.sdg.alloy4.A4Reporter;
+-import edu.mit.csail.sdg.alloy4.Computer;
+ import edu.mit.csail.sdg.alloy4.ConstList;
+ import edu.mit.csail.sdg.alloy4.Err;
+-import edu.mit.csail.sdg.alloy4.ErrorFatal;
+ import edu.mit.csail.sdg.alloy4.ErrorSyntax;
+ import edu.mit.csail.sdg.alloy4.ErrorType;
+ import edu.mit.csail.sdg.alloy4.ErrorWarning;
+@@ -123,29 +118,22 @@
+ import edu.mit.csail.sdg.alloy4.Version;
+ import edu.mit.csail.sdg.alloy4.WorkerEngine;
+ import edu.mit.csail.sdg.alloy4.WorkerEngine.WorkerCallback;
+-import edu.mit.csail.sdg.alloy4.XMLNode;
+-import edu.mit.csail.sdg.alloy4viz.VizGUI;
++import org.alloytools.counterfactual.Bridge;
+ import edu.mit.csail.sdg.alloy4whole.SimpleGUI;
+ import edu.mit.csail.sdg.alloy4whole.SimpleReporter.SimpleTask1;
+-import edu.mit.csail.sdg.alloy4whole.SimpleReporter.SimpleTask2;
+ import edu.mit.csail.sdg.ast.Assert;
+ import edu.mit.csail.sdg.ast.Clause;
+ import edu.mit.csail.sdg.ast.Expr;
+ import edu.mit.csail.sdg.ast.ExprBad;
+ import edu.mit.csail.sdg.ast.ExprConstant;
+-import edu.mit.csail.sdg.ast.ExprVar;
+ import edu.mit.csail.sdg.ast.Func;
+-import edu.mit.csail.sdg.ast.Module;
+ import edu.mit.csail.sdg.ast.Sig;
+ import edu.mit.csail.sdg.ast.Sig.Field;
+ import edu.mit.csail.sdg.ast.VisitQueryOnce;
+ import edu.mit.csail.sdg.parser.CompModule;
+ import edu.mit.csail.sdg.parser.CompUtil;
+ import edu.mit.csail.sdg.parser.Macro;
+-import edu.mit.csail.sdg.sim.SimInstance;
+ import edu.mit.csail.sdg.translator.A4Options;
+-import edu.mit.csail.sdg.translator.A4Solution;
+-import edu.mit.csail.sdg.translator.A4SolutionReader;
+
+ @SuppressWarnings("restriction" )
+ class AlloyTextDocumentService implements TextDocumentService, WorkspaceService, LanguageClientAware {
+@@ -744,8 +732,6 @@
+         }).collect(Collectors.toList());
+     }
+
+-    private String newInstance;
+-    private VizGUI viz;
+
+     // edu.mit.csail.sdg.alloy4whole.SimpleGUI.doRun(Integer)
+     private void doRun(String fileURI, Integer commandIndex) {
+@@ -823,41 +809,6 @@
+             doStop(2);
+         }
+         return;
+-    }
+-
+-    private WorkerCallback getVizWorkerCallback() {
+-        return new WorkerCallback() {
+-
+-            @Override
+-            public void fail() {
+-                AlloyLSMessage alloyMsg = new AlloyLSMessage(AlloyLSMessageType.RunCompleted, "failure");
+-                client.showExecutionOutput(alloyMsg);
+-
+-            }
+-
+-            @Override
+-            public void done() {
+-                viz.loadXML(newInstance, true);
+-
+-            }
+-
+-            @Override
+-            public void callback(Object msg) {
+-                Either<List<AlloyLSMessage>,Err> alloyMsgOrWarning = solverCallbackMsgToAlloyMsg(msg);
+-
+-                if (alloyMsgOrWarning.isLeft()) {
+-                    for (AlloyLSMessage alloyMsg : alloyMsgOrWarning.getLeft()) {
+-                        if (alloyMsg.message != null && !alloyMsg.message.isEmpty())
+-                            //client.showExecutionOutput(alloyMsg);
+-                            client.logMessage(newMessageParams(alloyMsg.message, MessageType.Log));
+-                    }
+-
+-                } else {
+-                    //warnings.add(alloyMsgOrWarning.getRight());
+-                }
+-
+-            }
+-        };
+     }
+
+     private WorkerCallback getWorkerCallback() {
+@@ -997,18 +948,12 @@
+             }
+         } else if ((msg instanceof Object[])) {
+             Object[] array = (Object[]) msg;
+-            if (array[0].equals("pop")) {
+-                // span.setLength(len2);
+-                String x = (String) (array[1]);
+-                span.append(x);
+-                alloyMsg.replaceLast = true;
+-                // if (viz != null && x.length() > 0)
+-                // 	OurDialog.alert(x);
+-            }
+-            if (array[0].equals("declare")) {
+-                //gui.doSetLatest((String) (array[1]));
+-                newInstance = (String) (array[1]);
+-                // ==========
++            if (array[0].equals("cnd")) {
++                String link = Bridge.registerResult(array);
++                if (link == null) return Either.forLeft(List.of());
++                span.append("   Explore counterfactuals\n");
++                alloyMsg.link = link;
++                alloyMsg.messageType = AlloyLSMessageType.RunResult;
+             }
+             if (array[0].equals("S2")) {
+                 // len3 = len2 = span.getLength();
+@@ -1210,18 +1155,6 @@
+             }
+             WorkerEngine.stop();
+         }
+-        // runmenu.setEnabled(true);
+-        // runbutton.setVisible(true);
+-        // showbutton.setEnabled(true);
+-        // stopbutton.setVisible(false);
+-        // if (latestAutoInstance.length() > 0) {
+-        // 	String f = latestAutoInstance;
+-        // 	latestAutoInstance = "";
+-        // 	if (subrunningTask == 2)
+-        // 		viz.loadXML(f, true);
+-        // 	else if (AutoVisualize.get() || subrunningTask == 1)
+-        // 		doVisualize("XML: " + f);
+-        // }
+     }
+
+     // edu.mit.csail.sdg.alloy4whole.SimpleGUI.doVisualize(String) for handling
+@@ -1286,144 +1219,11 @@
+                 System.err.println("Error reading the file \"" + filename + "\"\n");
+             }
+         }
+-        if (arg.startsWith("XML: ")) { // XML: filename
+-
+-            // from SimpleGui
+-            // VizGUI viz = new VizGUI(false, "", windowmenu2, enumerator, evaluator);
+-            if (viz == null)
+-                viz = new VizGUI(false, "", null, enumerator, evaluator, 2);
+-            viz.loadXML(Util.canon(arg.substring(5)), false);
+-        }
+-    }
+-
+-    /** This object performs solution enumeration. */
+-    private final Computer  enumerator = new Computer() {
+-
+-                                           @Override
+-                                           public String compute(Object input) {
+-                                               final String[] arg = (String[]) input;
+-                                               //OurUtil.show(frame);
+-                                               if (WorkerEngine.isBusy())
+-                                                   throw new RuntimeException("Alloy4 is currently executing a SAT solver command. Please wait until that command has finished.");
+-                                               //SimpleCallback1 cb = new SimpleCallback1(SimpleGUI.this, viz, log, VerbosityPref.get().ordinal(), latestAlloyVersionName, latestAlloyVersion);
+-                                               WorkerCallback cb = getVizWorkerCallback();
+-                                               SimpleTask2 task = new SimpleTask2();
+-                                               task.filename = arg[0];
+-                                               task.index = Integer.valueOf(arg[1]);
+-                                               try {
+-                                                   if (AlloyCore.isDebug())
+-                                                       WorkerEngine.runLocally(task, cb);
+-                                                   else
+-                                                       WorkerEngine.run(task, SubMemory.get(), SubStack.get(), "", cb);
+-                                                   // task.run(cb);
+-                                               } catch (Throwable ex) {
+-                                                   WorkerEngine.stop();
+-                                                   System.err.println("Fatal Error: Solver failed due to unknown reason.\n" + "One possible cause is that, in the Options menu, your specified\n" + "memory size is larger than the amount allowed by your OS.\n" + "Also, please make sure \"java\" is in your program path.\n");
+-                                                   //log.logBold("Fatal Error: Solver failed due to unknown reason.\n" + "One possible cause is that, in the Options menu, your specified\n" + "memory size is larger than the amount allowed by your OS.\n" + "Also, please make sure \"java\" is in your program path.\n");
+-                                                   //log.logDivider();
+-                                                   //log.flush();
+-                                                   doStop(2);
+-                                                   return arg[0];
+-                                               }
+-                                                                                                                                                                                                                                                                                                                                           /*
+-                                                                                                                                                                                                                                                                                                                                            * subrunningTask
+-                                                                                                                                                                                                                                                                                                                                            * =
+-                                                                                                                                                                                                                                                                                                                                            * 2;
+-                                                                                                                                                                                                                                                                                                                                            * runmenu
+-                                                                                                                                                                                                                                                                                                                                            * .
+-                                                                                                                                                                                                                                                                                                                                            * setEnabled
+-                                                                                                                                                                                                                                                                                                                                            * (
+-                                                                                                                                                                                                                                                                                                                                            * false
+-                                                                                                                                                                                                                                                                                                                                            * )
+-                                                                                                                                                                                                                                                                                                                                            * ;
+-                                                                                                                                                                                                                                                                                                                                            * runbutton
+-                                                                                                                                                                                                                                                                                                                                            * .
+-                                                                                                                                                                                                                                                                                                                                            * setVisible
+-                                                                                                                                                                                                                                                                                                                                            * (
+-                                                                                                                                                                                                                                                                                                                                            * false
+-                                                                                                                                                                                                                                                                                                                                            * )
+-                                                                                                                                                                                                                                                                                                                                            * ;
+-                                                                                                                                                                                                                                                                                                                                            * showbutton
+-                                                                                                                                                                                                                                                                                                                                            * .
+-                                                                                                                                                                                                                                                                                                                                            * setEnabled
+-                                                                                                                                                                                                                                                                                                                                            * (
+-                                                                                                                                                                                                                                                                                                                                            * false
+-                                                                                                                                                                                                                                                                                                                                            * )
+-                                                                                                                                                                                                                                                                                                                                            * ;
+-                                                                                                                                                                                                                                                                                                                                            * stopbutton
+-                                                                                                                                                                                                                                                                                                                                            * .
+-                                                                                                                                                                                                                                                                                                                                            * setVisible
+-                                                                                                                                                                                                                                                                                                                                            * (
+-                                                                                                                                                                                                                                                                                                                                            * true
+-                                                                                                                                                                                                                                                                                                                                            * )
+-                                                                                                                                                                                                                                                                                                                                            * ;
+-                                                                                                                                                                                                                                                                                                                                            */
+-                                               return arg[0];
+-                                           }
+-                                       };
+-
+-
+-    /** This object performs expression evaluation. */
+-    private static Computer evaluator  = new Computer() {
+-
+-                                           private String filename = null;
+-
+-                                           @Override
+-                                           public final Object compute(final Object input) throws Exception {
+-                                               if (input instanceof File) {
+-                                                   filename = ((File) input).getAbsolutePath();
+-                                                   return "";
+-                                               }
+-                                               if (!(input instanceof String[]))
+-                                                   return "";
+-                                               final String[] strs = (String[]) input;
+-                                               if (strs[0].trim().length() == 0)
+-                                                   return ""; // Empty line
+-                                               Module root = null;
+-                                               A4Solution ans = null;
+-                                               try {
+-                                                   Map<String,String> fc = new LinkedHashMap<String,String>();
+-                                                   XMLNode x = new XMLNode(new File(filename));
+-                                                   if (!x.is("alloy"))
+-                                                       throw new Exception();
+-                                                   String mainname = null;
+-                                                   for (XMLNode sub : x)
+-                                                       if (sub.is("instance")) {
+-                                                           mainname = sub.getAttribute("filename");
+-                                                           break;
+-                                                       }
+-                                                   if (mainname == null)
+-                                                       throw new Exception();
+-                                                   for (XMLNode sub : x)
+-                                                       if (sub.is("source")) {
+-                                                           String name = sub.getAttribute("filename");
+-                                                           String content = sub.getAttribute("content");
+-                                                           fc.put(name, content);
+-                                                       }
+-                                                   root = CompUtil.parseEverything_fromFile(A4Reporter.NOP, fc, mainname, (Version.experimental && ImplicitThis.get()) ? 2 : 1);
+-                                                   ans = A4SolutionReader.read(root.getAllReachableSigs(), x);
+-                                                   for (ExprVar a : ans.getAllAtoms()) {
+-                                                       root.addGlobal(a.label, a);
+-                                                   }
+-                                                   for (ExprVar a : ans.getAllSkolems()) {
+-                                                       root.addGlobal(a.label, a);
+-                                                   }
+-                                               } catch (Throwable ex) {
+-                                                   throw new ErrorFatal("Failed to read or parse the XML file.");
+-                                               }
+-                                               try {
+-                                                   Expr e = CompUtil.parseOneExpression_fromString(root, strs[0]);
+-                                                   if (AlloyCore.isDebug() && VerbosityPref.get() == Verbosity.FULLDEBUG) {
+-                                                       SimInstance simInst = SimpleGUI.convert(root, ans);
+-                                                       if (simInst.wasOverflow())
+-                                                           return simInst.visitThis(e).toString() + " (OF)";
+-                                                   }
+-                                                   return ans.eval(e, Integer.valueOf(strs[1])).toString();
+-                                               } catch (Exception ex) {
+-                                                   throw new ErrorType("Parsing ", ex);
+-                                               }
+-                                           }
+-                                       };
++        if (Bridge.isResult(arg))
++            Bridge.browse(arg);
++        else if (arg.startsWith("XML: "))
++            Bridge.browseXml(Util.canon(arg.substring(5)));
++    }
+
+     static Pos getCurrentWordSelectionAsPos(String text, Pos pos) {
+         int[] sel = getCurrentWordSelection(text, pos);
 --- a/CompModule.java
 +++ b/CompModule.java
 @@ -451,10 +451,12 @@
@@ -126,5 +947,5 @@
 +    public interface SignatureFactHandler {
 +        boolean takeSignatureFact(Sig sig, Expr body);
      }
- 
+
      /**

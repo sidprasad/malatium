@@ -1,5 +1,6 @@
 Malatium · Alloy Analyzer 6.2.0 with counterfactuals
-This research build modifies CompModule, SimpleGUI and SimpleReporter from
+This research build modifies CompModule, SimpleGUI, SimpleReporter and
+AlloyTextDocumentService from
 https://github.com/AlloyTools/org.alloytools.alloy at 794226dd07b536fe35c5ca44b529417183cd629b.
 The upstream distribution retains its notices, licenses and solver credits.
 The modified source files retain their upstream headers.

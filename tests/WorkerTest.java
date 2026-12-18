@@ -35,7 +35,7 @@ public class WorkerTest {
                         Object[] copy = (Object[])new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray())).readObject();
                         results.add((Result)copy[1]);
                     } catch (Exception e) { throw new AssertionError(e); }
-                } else if (msg[0].equals("") && msg[1].toString().contains("unavailable"))
+                } else if (msg[0].equals("") && msg[1].toString().contains("Could not prepare"))
                     throw new AssertionError(msg[1]);
             }
             public void done() {}
@@ -51,6 +51,7 @@ public class WorkerTest {
         assert new Provider(results.get(1)).initial().get("format").equals("alloy");
         assert events.indexOf("unsat") < events.indexOf("cnd") && events.indexOf("sat") < events.lastIndexOf("cnd");
         edu.mit.csail.sdg.alloy4whole.PanelTest.check(results.get(0), results.get(1));
+        org.alloytools.alloy.lsp.provider.LanguageServerTest.check(results.get(0), results.get(1));
         System.out.println("PASS  real Analyzer worker, SAT/UNSAT callbacks, snapshot, serialization");
     }
 }
