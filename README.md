@@ -10,7 +10,8 @@ to make it possible. This works for static commands with a single scope.
 
 ## Why Malatium?
 
-[Because I am a huge nerd.](https://coppermind.net/wiki/Malatium).
+Because I am a huge nerd. Malatium is an **alloy** that lets people see counterfactuals
+in [the Cosmere](https://coppermind.net/wiki/Malatium). 
 
 
 ## Build from source
