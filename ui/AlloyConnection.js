@@ -1,27 +1,24 @@
 // A single Analyzer result owns this page. The app uses the standard Sterling
 // messages, with one same-origin POST per request and no extra websocket port.
-export class AlloyConnection {
-  onopen?: () => void;
-  onclose?: () => void;
-  onmessage?: (event: { data: string }) => void;
-  readyState = 1;
-  private queue = Promise.resolve();
+class AlloyConnection {
+  readyState = WebSocket.OPEN;
+  queue = Promise.resolve();
 
   constructor() {
     queueMicrotask(() => this.onopen?.());
   }
   close() {
-    this.readyState = 3;
+    this.readyState = WebSocket.CLOSED;
     this.onclose?.();
   }
-  send(data: string) {
+  send(data) {
     if (data === 'ping') {
-      if (this.readyState === 1) this.onmessage?.({ data: 'pong' });
+      if (this.readyState === WebSocket.OPEN) this.onmessage?.({ data: 'pong' });
       return;
     }
     this.queue = this.queue.then(async () => {
-      if (this.readyState !== 1) return;
-      let reply: string;
+      if (this.readyState !== WebSocket.OPEN) return;
+      let reply;
       try {
         const response = await fetch('./message', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data
@@ -40,7 +37,15 @@ export class AlloyConnection {
         }
         reply = JSON.stringify({type:'data', version:1, payload:{update:[{id,diagnosticError:message}]}});
       }
-      if (this.readyState === 1) this.onmessage?.({ data: reply });
+      if (this.readyState === WebSocket.OPEN) this.onmessage?.({ data: reply });
     });
   }
 }
+
+// Only the published Alloy provider uses this endpoint. Leave other sockets alone.
+window.WebSocket = new Proxy(WebSocket, {
+  construct(target, args, newTarget) {
+    if (args[0] === 'ws://localhost:4000/alloy') return new AlloyConnection();
+    return Reflect.construct(target, args, newTarget);
+  }
+});

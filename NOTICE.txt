@@ -5,9 +5,9 @@ https://github.com/AlloyTools/org.alloytools.alloy at 794226dd07b536fe35c5ca44b5
 The upstream distribution retains its notices, licenses and solver credits.
 The modified source files retain their upstream headers.
 
-Cope and Drag, https://github.com/sidprasad/copeanddrag, revision 7f51f06
-Spytial Core 6.6.0, https://github.com/sidprasad/spytial-core
-The browser build adapts the Sterling transport and counterfactual panel.
+Cope and Drag, https://github.com/sidprasad/copeanddrag (see web/version.json in the JAR)
+Spytial Core, https://github.com/sidprasad/spytial-core (bundled with Cope and Drag)
+Malatium adapts the Sterling transport and serves D3 locally.
 Bundled dependency notices are in web/ inside the JAR.
 
 /* Alloy Analyzer 4 -- Copyright (c) 2006-2009, Felix Chang

@@ -7,8 +7,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      CND_REPO: build/copeanddrag
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,23 +15,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: actions/checkout@v4
-        with:
-          repository: sidprasad/copeanddrag
-          ref: 7f51f06190db7ed24c651716f1308f72402f6903
-          path: build/copeanddrag
-          persist-credentials: false
-      - run: yarn --cwd "$CND_REPO" install --frozen-lockfile --non-interactive
-      - run: ./build.sh --ui
+      - run: ./build.sh
       - run: ./test.sh
       - run: ./package.sh
+      - run: bash tests/install.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Malatium
-          path: dist/Malatium.zip
+          path: |
+            dist/Malatium.zip
+            dist/Malatium.zip.sha256
+            dist/install.sh
           if-no-files-found: error
 
   release:
@@ -62,16 +54,22 @@ jobs:
             echo "$tag already exists. Skipping release."
             exit 0
           fi
-          gh release create "$tag" Malatium.zip --target "$GITHUB_SHA" \
+          gh release create "$tag" Malatium.zip Malatium.zip.sha256 install.sh --target "$GITHUB_SHA" \
             --title "Malatium $tag" --generate-notes --notes-file - <<'EOF'
-          Download **Malatium.zip** below and unzip it.
+          Malatium needs [Java 17 or later](https://adoptium.net/temurin/releases/?version=17).
 
-          To run the Analyzer, install Java 17 or later and run this command from
-          the extracted `Malatium` folder. On macOS you can also open `Launch-Alloy.command`.
+          **macOS and Linux** — Install or update to the latest release.
 
           ```sh
-          java -jar dist/Malatium.jar gui examples/placement.als
+          curl -fsSL https://github.com/sidprasad/malatium/releases/latest/download/install.sh | bash
           ```
 
-          Run **placement**, then click **Explore counterfactuals**.
+          Run `~/.local/bin/malatium` when you want to start the Analyzer.
+
+          **Windows or manual installation** — Download **Malatium.zip** below,
+          extract it, and run this command from the extracted `Malatium` folder.
+
+          ```sh
+          java -jar dist/Malatium.jar gui
+          ```
           EOF

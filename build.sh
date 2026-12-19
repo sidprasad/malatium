@@ -23,7 +23,7 @@ bd8c7ca106f10248aa320795a48febe7ce9f87f8b15bcce55e0e0e49ba86e47c  build/base/Sim
 e9949526e46e6330272522ffbb657379d002450dbc4d62d773a94b76855a174b  build/base/CompModule.java
 END
 (cd build/patched && patch -s -p1 < ../../patches/alloy.patch)
-if [ "${1:-}" = --ui ] || [ ! -f build/web/index.html ]; then ./ui/build.sh; fi
+python3 ui/build.py "$@"
 rm -rf build/classes
 mkdir -p build/classes
 javac -encoding UTF-8 --release 17 -proc:none -sourcepath build/patched -cp build/alloy.jar -d build/classes src/*.java build/patched/*.java
