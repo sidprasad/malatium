@@ -25,13 +25,24 @@ The installer verifies the ZIP’s SHA-256 checksum and installs it under
 `~/.local/share/malatium`. It leaves your shell settings alone and exits without
 opening the Analyzer.
 
-Start the Analyzer whenever you’re ready.
+Start the Analyzer with a blank editor.
 
 ```sh
 ~/.local/bin/malatium
 ```
 
-If `~/.local/bin` is on your `PATH`, use `malatium` or `malatium path/to/model.als`.
+To open an existing Alloy model, pass its path after the command.
+
+```sh
+~/.local/bin/malatium "path/to/my model.als"
+```
+
+Use an absolute path or a path relative to your current directory. Keep the
+quotes if the path contains spaces. If `~/.local/bin` is on your `PATH`, you
+can shorten the command to `malatium model.als`.
+
+In the Analyzer, open the **Execute** menu and choose a `run` or `check` command.
+
 Run `~/.local/bin/malatium --version` to check the installed version.
 
 ### Windows or manual installation
@@ -41,6 +52,13 @@ and extract it. In the extracted `Malatium` folder, run
 
 ```sh
 java -jar dist/Malatium.jar gui
+```
+
+To open a model directly, put its path after `gui`. For example, to open the
+included placement model, run
+
+```sh
+java -jar dist/Malatium.jar gui examples/placement.als
 ```
 
 On macOS you can also double-click `Launch-Alloy.command`.
