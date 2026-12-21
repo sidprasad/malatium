@@ -10,58 +10,81 @@ to make it possible. This works for static commands with a single scope.
 
 ## Install and run
 
-Malatium runs alongside Alloy and needs [Java 17 or later](https://adoptium.net/temurin/releases/?version=17).
-Cope and Drag is included.
+Malatium runs alongside Alloy and includes Cope and Drag.
+You’ll need [Java 17 or later](https://adoptium.net/temurin/releases/?version=17).
+If you already extracted `Malatium.zip`, you can [run it directly](#run-from-the-zip).
 
 ### macOS and Linux
 
-Run this in a terminal to [install](install.sh) or update Malatium.
+#### Install and open Malatium
+
+1. Open Terminal. On a Mac, press Command–Space, type `Terminal`, and press Return.
+2. Copy the **entire block** below, paste it into Terminal, and press Return.
+   This works from any folder in Bash or Zsh.
 
 ```sh
-curl -fsSL https://github.com/sidprasad/malatium/releases/latest/download/install.sh | bash
+(
+  installer=$(curl -fsSL --retry 2 https://github.com/sidprasad/malatium/releases/latest/download/install.sh) &&
+  bash -c "${installer:?The installer download was empty. Please try again.}" &&
+  "$HOME/.local/bin/malatium"
+)
 ```
 
-The installer verifies the ZIP’s SHA-256 checksum and installs it under
-`~/.local/share/malatium`. It leaves your shell settings alone and exits without
-opening the Analyzer.
+Wait for **Installed Malatium** followed by a version number. The download
+is about 24 MB and can take a few minutes. The Analyzer should open with a
+blank editor. Leave Terminal open while you use it.
 
-Start the Analyzer with a blank editor.
+- **No “Installed Malatium” message?** Save the first error Terminal printed.
+  Try the whole block again or [run from the ZIP](#run-from-the-zip).
+- **“Malatium needs Java 17 or later”?** Install [Java](https://adoptium.net/temurin/releases/?version=17),
+  then use the command below to reopen Malatium.
+
+#### Open Malatium after installation
+
+Copy this command exactly, including `$HOME` and the dot before `local`.
+Terminal fills in your home folder.
 
 ```sh
-~/.local/bin/malatium
+"$HOME/.local/bin/malatium"
 ```
 
-To open an existing Alloy model, pass its path after the command.
+If you see **no such file or directory** for this command, go back to
+[Install and open Malatium](#install-and-open-malatium). Changing the path
+won’t create the missing launcher.
+
+To open a model directly, replace the quoted example with your file’s path.
 
 ```sh
-~/.local/bin/malatium "path/to/my model.als"
+"$HOME/.local/bin/malatium" "path/to/my model.als"
 ```
 
-Use an absolute path or a path relative to your current directory. Keep the
-quotes if the path contains spaces. If `~/.local/bin` is on your `PATH`, you
-can shorten the command to `malatium model.als`.
+To check the installed version, run `"$HOME/.local/bin/malatium" --version`.
+To update, repeat the install block. The installer verifies the ZIP’s SHA-256
+checksum and installs under `$HOME/.local/share/malatium` without changing
+your shell settings.
 
-In the Analyzer, open the **Execute** menu and choose a `run` or `check` command.
+### Run from the ZIP
 
-Run `~/.local/bin/malatium --version` to check the installed version.
+On Windows, or if you prefer a manual download on macOS or Linux,
+[download Malatium.zip](https://github.com/sidprasad/malatium/releases/latest/download/Malatium.zip)
+and extract it. This option runs from the extracted folder and leaves
+`.local/bin` untouched.
 
-### Windows or manual installation
-
-[Download Malatium.zip](https://github.com/sidprasad/malatium/releases/latest/download/Malatium.zip)
-and extract it. In the extracted `Malatium` folder, run
+On macOS you can double-click `Launch-Alloy.command` in the extracted folder.
+On any platform, open a terminal in the `Malatium` folder that contains
+`dist` and `examples` and run
 
 ```sh
 java -jar dist/Malatium.jar gui
 ```
 
-To open a model directly, put its path after `gui`. For example, to open the
-included placement model, run
+To open the included placement example, run
 
 ```sh
 java -jar dist/Malatium.jar gui examples/placement.als
 ```
 
-On macOS you can also double-click `Launch-Alloy.command`.
+In the Analyzer, open the **Execute** menu and choose a `run` or `check` command.
 
 ## Why Malatium?
 
@@ -76,6 +99,9 @@ With JDK 17+ and Python 3.9+ installed, run
 ```sh
 ./build.sh && ./test.sh && ./package.sh
 ```
+
+To run your local build, use `java -jar dist/Malatium.jar gui` from the
+repository root. Building from source does not install the launcher.
 
 Each build checks the [latest Cope and Drag release](https://github.com/sidprasad/copeanddrag/releases/latest)
 and verifies `sterling-alloy.zip` against its published SHA-256 checksum.

@@ -9,6 +9,10 @@ install_malatium() {
   for tool in curl unzip; do
     command -v "$tool" >/dev/null || { echo "Install $tool and try again." >&2; exit 1; }
   done
+  if ! command -v sha256sum >/dev/null && ! command -v shasum >/dev/null; then
+    echo "Install sha256sum or shasum to verify the Malatium download." >&2
+    exit 1
+  fi
   if [[ -e "$launcher" || -L "$launcher" ]]; then
     case "$(readlink "$launcher" || true)" in
       "$data/"*/Launch-Alloy.command) ;;
@@ -20,8 +24,12 @@ install_malatium() {
   stage=$(mktemp -d "$data/.install.XXXXXXXX")
   trap 'rm -rf "$stage"' EXIT
   echo "Downloading Malatium…"
-  expected=$(curl -fsSL "$url/Malatium.zip.sha256")
-  curl -fsSL "$url/Malatium.zip" > "$stage/Malatium.zip"
+  if ! expected=$(curl -fsSL --retry 2 "$url/Malatium.zip.sha256") ||
+     ! curl -fL --progress-bar --retry 2 -o "$stage/Malatium.zip" "$url/Malatium.zip"; then
+    echo "Download failed. Check your connection and run the install command again." >&2
+    exit 1
+  fi
+  echo "Verifying Malatium…"
   if command -v sha256sum >/dev/null; then
     actual=$(sha256sum < "$stage/Malatium.zip")
   else
@@ -53,14 +61,12 @@ install_malatium() {
     mv "$stage/Malatium" "$target"
   fi
   ln -sfn "$target/Launch-Alloy.command" "$launcher"
-  echo "Installed Malatium $version. Java 17 or later is required to run it."
-  if [[ $(command -v malatium || true) == "$launcher" ]]; then
-    echo 'Start it with malatium'
-  else
-    echo 'Start it with ~/.local/bin/malatium'
-    echo 'To use malatium by name, add the following line to your shell profile.'
-    echo '  export PATH="$HOME/.local/bin:$PATH"'
+  if [[ $("$launcher" --version) != "Malatium $version" ]]; then
+    echo "Could not run $launcher. Check the error above before trying again." >&2
+    exit 1
   fi
+  echo "Installed Malatium $version."
+  echo 'To open it later, run "$HOME/.local/bin/malatium"'
 }
 
 install_malatium
