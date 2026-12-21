@@ -2,9 +2,10 @@
 
 Malatium is a fork of [the Alloy Analyzer](https://github.com/AlloyTools/org.alloytools.alloy) that has extra support for debugging unsatisfiable/inconsistent specifications.
 
-- When a command is UNSAT, Malatium looks for a near miss in the same scope.
-It shows an instance and a minimal set of constraints you’d have to relax
-to make it possible. This works for static commands with a single scope.
+- For an UNSAT static command at a single scope, Malatium searches for a near miss.
+It shows a minimal set of rules to relax and an instance satisfying the rest.
+[How Malatium produces a counterfactual](SEMANTICS.md) walks through the search
+on the placement example.
 
 - Malatium uses [Cope and Drag](https://github.com/sidprasad/copeanddrag) instead of Alloy’s default visualizer. Visualizations open in your browser.
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from shutil import copyfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
-files = ['README.md', 'NOTICE.txt', 'VERSION', 'Launch-Alloy.command',
+files = ['README.md', 'SEMANTICS.md', 'NOTICE.txt', 'VERSION', 'Launch-Alloy.command',
          'dist/Malatium.jar']
 with ZipFile('build/Malatium.zip', 'w', compression=ZIP_DEFLATED) as archive:
     for path in [*map(Path, files), *sorted(Path('examples').glob('*.als'))]:
