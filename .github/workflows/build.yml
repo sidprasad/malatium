@@ -54,22 +54,11 @@ jobs:
             echo "$tag already exists. Skipping release."
             exit 0
           fi
+          # Publish the same setup instructions that shipped in the ZIP.
+          unzip -p Malatium.zip Malatium/README.md | awk '
+            /^## / { printing = ($0 == "## Install and run") }
+            printing
+          ' > setup.md
+          test -s setup.md
           gh release create "$tag" Malatium.zip Malatium.zip.sha256 install.sh --target "$GITHUB_SHA" \
-            --title "Malatium $tag" --generate-notes --notes-file - <<'EOF'
-          Malatium needs [Java 17 or later](https://adoptium.net/temurin/releases/?version=17).
-
-          **macOS and Linux** — Install or update to the latest release.
-
-          ```sh
-          curl -fsSL https://github.com/sidprasad/malatium/releases/latest/download/install.sh | bash
-          ```
-
-          Run `~/.local/bin/malatium` when you want to start the Analyzer.
-
-          **Windows or manual installation** — Download **Malatium.zip** below,
-          extract it, and run this command from the extracted `Malatium` folder.
-
-          ```sh
-          java -jar dist/Malatium.jar gui
-          ```
-          EOF
+            --title "Malatium $tag" --generate-notes --notes-file setup.md
